@@ -641,7 +641,7 @@ function dayTick(){
  if(MSTART.includes(d)){monthly();}
  histCheck();
  if(rnd()<1/45)randomEvent();
- if(season&&rnd()<.32&&S.ai.filter(a=>a.kind==='trade').length<16)spawnTrader();else if(!season&&rnd()<.04&&S.ai.filter(a=>a.kind==='trade').length<3)spawnTrader();
+ {const nt=S.ai.filter(a=>a.kind==='trade').length;if(season){for(let k=0;k<6;k++)if(rnd()<.7&&nt+k<60){if(rnd()<.6)spawnCoaster();else spawnTrader();}}else if(rnd()<.3&&nt<10)spawnCoaster();}
  checkChapter();checkRank();
  sideDirty=true;
 }
@@ -709,10 +709,13 @@ function chiefFleet(){return S.fleets.find(f=>f.chief);}
 
 /* ================= AI WORLD ================= */
 const MARKETS=SETS.filter(s=>s.kind==='market').map(s=>s.id);
-function aiVisible(a){for(const f of S.fleets)if(Math.hypot(a.x-f.x,a.y-f.y)<85)return true;for(const s of SETS){if(S.sets[s.id].own!=='player')continue;const g=SG[s.id];if(Math.hypot(a.x-g.x,a.y-g.y)<(s.id===S.home?130:100))return true;}return false;}
-function spawnTrader(){const from=pick(MARKETS),to=pick(MARKETS);if(from===to)return;const a=SG[from].dock,b=SG[to].dock;if(dist(a,b)>1100)return;const p=findPath(a.x,a.y,b.x,b.y);if(!p)return;
+function aiVisible(a){if(LOS&&LOS.length)return inSight(a.x,a.y);for(const f of S.fleets)if(Math.hypot(a.x-f.x,a.y-f.y)<85)return true;for(const s of SETS){if(S.sets[s.id].own!=='player')continue;const g=SG[s.id];if(Math.hypot(a.x-g.x,a.y-g.y)<(s.id===S.home?130:100))return true;}return false;}
+function spawnTrader(){const from=pick(MARKETS);const cands=MARKETS.filter(m=>m!==from&&dist(SG[from].dock,SG[m].dock)<=1100);if(!cands.length)return;const to=pick(cands);const a=SG[from].dock,b=SG[to].dock;const p=findPath(a.x,a.y,b.x,b.y);if(!p)return;
  const ships=rnd()<.55?1:rnd()<.7?2:3;const fac=S.sets[from].own==='player'?'ind':S.sets[from].own;const g=pick(SET[from].prod);
  S.ai.push({id:S.nextId++,kind:'trade',fac,from,to,x:a.x,y:a.y,path:p,ships,men:ships*ri(8,14),value:Math.round(ships*(50+rnd()*140)),good:g,goods:ships*ri(8,20)});}
+// local boats: fishermen and coastal traders between neighbouring villages
+function spawnCoaster(){const s0=pick(SETS);const g0=SG[s0.id].dock;const cands=SETS.filter(s=>s.id!==s0.id&&dist(SG[s.id].dock,g0)<380);if(!cands.length)return;const s1=pick(cands);const b=SG[s1.id].dock;const p=findPath(g0.x,g0.y,b.x,b.y);if(!p)return;
+ const st=S.sets[s0.id];const fac=st.own==='player'?'ind':st.own;const g=pick(s0.prod);S.ai.push({id:S.nextId++,kind:'trade',fac,from:s0.id,to:s1.id,x:g0.x,y:g0.y,path:p,ships:1,men:ri(4,9),value:Math.round(15+rnd()*45),good:g,goods:ri(4,10)});}
 function moveAI(dd){for(const a of S.ai.slice()){const sp=a.kind==='trade'?88:110;const done=stepAlong(a,dd,sp);
   if(a.kind==='raid'&&!a.met){for(const f of S.fleets){if(f.state==='battle')continue;if(Math.hypot(a.x-f.x,a.y-f.y)<9&&aiVisible(a)){a.met=true;encounter(f,a);return;}}}
   if(done){S.ai=S.ai.filter(x=>x!==a);if(a.kind==='raid')raidArrive(a);else if(a.kind==='war')warArrive(a);}}}
