@@ -1996,10 +1996,12 @@ const CHAPTERS=[
   {t:'Be hailed king (900 renown, 6 holdings)',f:()=>rank()>=3}],reward:()=>{S.res.silver+=200;addRenown(40,'the sea-king\'s crown');}},
  {title:'V. The East Way',intro:'Svear and Gotlanders have sailed east for generations. Beyond the Gulf of Finland and up the Neva lies Lake Ladoga, and at Aldeigjuborg the river roads begin: to the Slavs, the Khazars, the silver of the Caliphate and the walls of Miklagarðr. Muster a great fleet and open the way.',goals:[
   {t:'Muster a fleet of 4 war-ships (karvi, snekkja or skeið; knarrs do not count) and 120 warriors',f:()=>!!S.flags.eastMuster||S.fleets.some(f=>warShips(f)>=4&&fleetMen(f)>=120),p:()=>{if(S.flags.eastMuster)return'done';let b=null;for(const f of S.fleets)if(!b||warShips(f)*1000+fleetMen(f)>warShips(b)*1000+fleetMen(b))b=f;return b?`best fleet: ${warShips(b)}/4 war-ships, ${fleetMen(b)}/120 men`:'no fleet at sea';}},
-  {t:'Bring that fleet to Aldeigjuborg on Lake Ladoga',f:()=>!!S.flags.eastFleet,p:()=>S.flags.eastFleet?'done':'sail it up the Neva into Lake Ladoga'},
+  {t:'Bring 4 war-ships and 100+ warriors to Aldeigjuborg on Lake Ladoga',f:()=>!!S.flags.eastFleet,p:()=>{if(S.flags.eastFleet)return'done';const L=eastAtLadoga();return L.n?`at Aldeigjuborg now: ${L.ws}/4 war-ships, ${L.men}/100 men`:'none of your fleets is there yet';}},
   {t:'Trade at Aldeigjuborg or Holmgarðr (go ashore, then Trade at the market)',f:()=>!!S.flags.tradedEast}],reward:()=>{addRenown(60,'opening the East Way');}},
 ];
-function checkChapter(){for(const f of S.fleets){if(warShips(f)>=4&&fleetMen(f)>=120){S.flags.eastMuster=1;if(f.at==='aldeigja'&&!S.flags.eastFleet){S.flags.eastFleet=1;log('Your great fleet reaches Aldeigjuborg on Lake Ladoga.','hist');}}}
+function eastAtLadoga(){const fl=S.fleets.filter(f=>f.at==='aldeigja');return{n:fl.length,ws:fl.reduce((a,f)=>a+warShips(f),0),men:fl.reduce((a,f)=>a+fleetMen(f),0)};}
+function checkChapter(){for(const f of S.fleets)if(warShips(f)>=4&&fleetMen(f)>=120)S.flags.eastMuster=1;
+ const L=eastAtLadoga();if(!S.flags.eastFleet&&L.ws>=4&&L.men>=100){S.flags.eastMuster=1;S.flags.eastFleet=1;log('Your great fleet reaches Aldeigjuborg on Lake Ladoga.','hist');sideDirty=true;}
  const ch=CHAPTERS[S.chapter];if(!ch||S.sagaDone||S.flags.chPending)return;if(ch.goals.every(g=>g.f())){S.flags.chPending=1;queueEvent(()=>{delete S.flags.chPending;ch.reward();S.chapter++;S.hist.push({y:year(),title:ch.title+' complete',text:ch.intro});log(`Chapter complete: ${ch.title}.`,'hist');
   if(S.chapter>=CHAPTERS.length){S.sagaDone=true;showEvent('Saga I complete: The Northlands',`The ships of ${S.kin} have rowed up the Neva and across Lake Ladoga. Aldeigjuborg's merchants weigh your silver and the Slavs and Finns learn your name. Your people will be called the Rus. The rivers south — to Holmgarðr, to Kænugarðr, to Miklagarðr — wait for the next saga.`,[{t:'Play on in the Northlands'},{t:'See the sagas to come',fn:()=>ACT.saga()}]);}
   else{const nx=CHAPTERS[S.chapter];showEvent(`${ch.title}: complete`,`${nx.title}. ${nx.intro}`,[{t:'Onward'}]);}});}}
@@ -2135,7 +2137,7 @@ function advance(days){let left=days;while(left>0&&!modalOpen&&!battleOn&&!S.pau
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.1,(now-lastFrame)/1000);lastFrame=now;
  if(battleOn){battleFrame(now);return;}if(!S||titleOpen)return;
  if(!S.paused&&!modalOpen)advance(dt*DAYS_PER_SEC[S.speed]);
- drawMap();uiT-=dt;if(uiT<=0){uiT=.25;renderHeader();sideDirty=true;}renderSide();renderLog();if(!modalOpen&&!battleOn&&EVQ.length)runQueue();}
+ drawMap();uiT-=dt;if(uiT<=0){uiT=.25;renderHeader();if(!modalOpen)checkChapter();sideDirty=true;}renderSide();renderLog();if(!modalOpen&&!battleOn&&EVQ.length)runQueue();}
 window.addEventListener('resize',()=>{resizeMap();if(battleOn)resizeBattle();});
 if(window.ResizeObserver){new ResizeObserver(()=>resizeMap()).observe($('mapwrap'));new ResizeObserver(()=>{if(battleOn)resizeBattle();}).observe($('bwrap'));}
 window.addEventListener('orientationchange',()=>{[100,350,900].forEach(ms=>setTimeout(()=>{window.scrollTo(0,0);applySafe();resizeMap();if(battleOn)resizeBattle();},ms));});
