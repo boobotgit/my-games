@@ -31,6 +31,8 @@ img.portrait{float:left;border-radius:4px;border:1px solid #6a5636;margin:0 8px 
 #mapcard{position:absolute;left:10px;top:38px;width:340px;max-width:calc(100% - 20px);max-height:calc(100% - 50px);overflow-y:auto;z-index:6;display:none;box-shadow:0 6px 24px #000a;border-radius:6px}#mapcard .card{margin:0}#mapcard .xbtn{position:absolute;right:6px;top:4px;z-index:2}
 .evbanner{display:block;width:calc(100% + 44px);margin:-16px -22px 10px;max-height:260px;object-fit:cover;border-radius:6px 6px 0 0;border-bottom:2px solid #8a7550}
 .offerpic{float:left;width:84px;height:56px;object-fit:cover;border-radius:4px;margin:0 8px 2px 0;border:1px solid #8a7550}
+.toast{position:relative;padding-right:26px!important;cursor:pointer}.toast .tx{position:absolute;right:8px;top:4px;opacity:.75;font-size:13px}
+.box .x.evx{position:absolute;right:10px;top:10px;z-index:3;background:#000a;color:#fff;border-radius:50%;width:30px;height:30px;padding:0;border:1px solid #fff6}
 #maplegend{position:absolute;left:10px;top:8px;font-size:12.5px;color:#e9dcc0;background:#000a;padding:3px 8px;border-radius:4px;pointer-events:none;max-width:calc(100% - 20px)}#maplegend .lk{color:#cdbb92}
 .townpic.raided{filter:sepia(.45) brightness(.6) contrast(1.15)}
 .townpic{display:block;width:100%;height:auto;border-radius:4px;margin:-2px 0 6px;border:1px solid #8a7550}
@@ -100,7 +102,7 @@ table.t td{border-bottom:1px solid #d8c69c;padding:3px 5px;vertical-align:middle
 /* battle */
 #battle{position:fixed;inset:0;background:#0f0d0b;z-index:60;display:grid;grid-template-rows:auto 1fr auto}
 .bbar{background:#221c16;border-bottom:2px solid var(--line);padding:6px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:#eadcc0}
-#bbot{border-top:2px solid var(--line);border-bottom:none;min-height:74px;flex-direction:column;align-items:stretch;gap:5px}.bunits{display:flex;gap:6px;flex-wrap:wrap}.bact{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+#bbot{border-top:2px solid var(--line);border-bottom:none;min-height:74px;flex-direction:column;align-items:stretch;gap:5px}.bunits{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}.bunits .sq{flex:0 0 auto;width:132px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bact{display:flex;gap:5px;flex-wrap:nowrap;overflow-x:auto;align-items:center;min-height:34px}.bact .small{white-space:nowrap}
 #bwrap{position:relative;min-height:0}
 #bcv{width:100%;height:100%;display:block}
 .sq{background:#3a2e24;border:2px solid #5a4632;border-radius:5px;padding:3px 8px;cursor:pointer;font-size:13.5px;min-width:96px}
@@ -461,14 +463,16 @@ function renderTerrain(){
   const n=fbm(x/38,y/38,4),n2=fbm(x/9+50,y/9,3);const lf=sampleF(LANDF,x,y)+(n-.5)*.42+(n2-.5)*.12;const k=(py*W+px)*4;let r,gg,b;
   if(lf>.5){// land
    const coast=clamp((lf-.5)*5,0,1);const h=mountainH(lon,lat)*(.75+.5*n);const south=clamp((57-lat)/2.5,0,1);const north=clamp((lat-61)/4,0,1);
-   r=78+south*58-north*8;gg=96+south*44-north*10;b=58+south*14;// forest->farmland
+   const fz=fbm(x/2.6+90,y/2.6,2);const farm=clamp(south*1.35-.12,0,1)*(fz>.5?1:.6);
+   r=46+north*8;gg=64-north*2;b=40+north*4;// dark conifer forest
+   const fr=fz>.64?142:fz>.5?120:98,fg=fz>.64?136:fz>.5?128:118,fb=fz>.64?80:fz>.5?72:64;r=r*(1-farm)+fr*farm;gg=gg*(1-farm)+fg*farm;b=b*(1-farm)+fb*farm;// patchwork of fields in the south
    if(lon>20&&lat<56.5){r-=6;gg+=2;}
    const rock=clamp(h*1.25-.2,0,1);r=r*(1-rock)+132*rock;gg=gg*(1-rock)+128*rock;b=b*(1-rock)+112*rock;
    if(h>.86&&lat>59.5&&n2>.42){const sn=clamp((h-.86)*4,0,.75);r=r*(1-sn)+236*sn;gg=gg*(1-sn)+236*sn;b=b*(1-sn)+228*sn;}
-   const sh=.78+.44*n2;r*=sh;gg*=sh;b*=sh;if(coast<1){r=r*coast+170*(1-coast);gg=gg*coast+160*(1-coast);b=b*coast+118*(1-coast);}
+   const nE=fbm((x+1.6)/38,(y+1.6)/38,4);const hs=clamp(1+(n-nE)*(5+h*12),.68,1.32);const sh=(.86+.28*n2)*hs;r*=sh;gg*=sh;b*=sh;if(coast<1){r=r*coast+170*(1-coast);gg=gg*coast+160*(1-coast);b=b*coast+118*(1-coast);}
    SD[k]=245;SD[k+1]=248;SD[k+2]=252;SD[k+3]=Math.round(150+80*n2);
   }else{const dp=clamp(sampleF(DEPTH,x,y)*2.2,0,1);const c=cellAt(x,y);const lake=c>=0&&!NAV[c];
-   r=22+dp*38;gg=50+dp*60;b=72+dp*52;const w=(n2-.5)*10;r+=w;gg+=w;b+=w;if(lake){r+=8;gg+=10;b+=6;}
+   r=12+dp*34;gg=34+dp*66;b=56+dp*64;const w=(n2-.5)*10;r+=w;gg+=w;b+=w;if(lake){r+=8;gg+=10;b+=6;}
    if(lf>.44){r+=26;gg+=24;b+=16;}SD[k+3]=0;
    if(lat>62.5||(lon>21&&lat>59.6)){const ice=clamp((lat-61.8)/2,0,1)*(lon>16?1:.2)+(lon>27?.6:0);if(ice>0){SD[k]=225;SD[k+1]=236;SD[k+2]=246;SD[k+3]=Math.round(clamp(ice,0,1)*170*(.7+.3*n));}}}
   D[k]=r;D[k+1]=gg;D[k+2]=b;D[k+3]=255;}}
@@ -514,6 +518,7 @@ function drawMap(){
   if(!st.known){ctx.globalAlpha=.75;ctx.fillStyle='#d8c9a0';ctx.font='italic 600 13px EB Garamond';ctx.fillText('?',p.x,p.y-8);ctx.font='italic 12px EB Garamond';ctx.fillText(s.name,p.x,p.y+6);ctx.globalAlpha=1;continue;}
   ctx.beginPath();if(s.kind==='market'){ctx.rect(p.x-r,p.y-r,r*2,r*2);}else if(s.kind==='sacred'){ctx.moveTo(p.x,p.y-r-2);ctx.lineTo(p.x+r+1,p.y+r);ctx.lineTo(p.x-r-1,p.y+r);ctx.closePath();}else if(s.kind==='fort'){for(let k=0;k<6;k++){const a=k*Math.PI/3;ctx.lineTo(p.x+Math.cos(a)*(r+1),p.y+Math.sin(a)*(r+1));}ctx.closePath();}else ctx.arc(p.x,p.y,r,0,Math.PI*2);
   ctx.fillStyle=col;ctx.fill();ctx.lineWidth=sel?3:1.5;ctx.strokeStyle=sel?'#fff2b0':(ownr==='player'?'#fff':'#1b140e');ctx.stroke();
+  drawBanner(p.x+r*.6,p.y-r*.4,ownr,col,s.size);
   if(s.kind==='market'){ctx.font='bold 13px EB Garamond';ctx.textBaseline='middle';ctx.lineWidth=3;ctx.strokeStyle='#1b140e';ctx.strokeText('◈',p.x+r+6,p.y-r-1);ctx.fillStyle='#ffd36a';ctx.fillText('◈',p.x+r+6,p.y-r-1);ctx.textBaseline='top';}
   if(s.id===S.home){ctx.fillStyle='#1b140e';ctx.font='bold 10px Cinzel';ctx.textBaseline='middle';ctx.fillText('ᚺ',p.x,p.y+.5);ctx.textBaseline='top';}
   if(st.trib){ctx.strokeStyle='#f0c64a';ctx.setLineDash([2,2]);ctx.beginPath();ctx.arc(p.x,p.y,r+4,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);}
@@ -544,6 +549,13 @@ window.addEventListener('mousemove',e=>{if(!drag)return;if(e.isTrusted&&e.button
 window.addEventListener('mouseup',e=>{if(!drag)return;const d=drag;drag=null;cv.style.cursor='grab';if(d.moved||e.target!==cv)return;const r=cv.getBoundingClientRect();const w=s2w(e.clientX-r.left,e.clientY-r.top);if(d.b===2)mapRightClick(w,e.clientX-r.left,e.clientY-r.top);else if(d.b===0)mapClick(w,e.clientX-r.left,e.clientY-r.top);});
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 document.addEventListener('wheel',e=>{const t=e.target;if(!t||!t.closest||!(t.closest('#mapwrap')||t.closest('#toasts')))return;e.preventDefault();if(!S)return;const r=cv.getBoundingClientRect();const mx=e.clientX-r.left,my=e.clientY-r.top;const before=s2w(mx,my);let dy=e.deltaMode===1?e.deltaY*33:e.deltaMode===2?e.deltaY*400:e.deltaY;if(e.ctrlKey)dy*=3;dy=clamp(dy,-240,240);cam.z*=Math.exp(-dy*.0016);clampCam();const after=s2w(mx,my);cam.x+=before.x-after.x;cam.y+=before.y-after.y;clampCam();},{passive:false});
+// Viking-age war banners (true heraldry came later): owner's colour with a simple emblem
+const BANNER_MARK={player:'ᚺ',ves:'ᚢ',lade:'ᛚ',dan:'ᛞ',svea:'ᛋ',gaut:'ᚷ',gut:'ᚴ',rv1:'ᚹ',rv2:'ᛏ',frank:'✠',obo:'✶',rani:'✶',pom:'✶',slav:'✶',pru:'✦',cur:'✦',liv:'✦',est:'✦',fin:'✧',lad:'✧',ind:''};
+function drawBanner(x,y,own,col,size){if(cam.z<.45)return;const s=clamp(cam.z*.9,.75,1.5)*(size===3?1.15:size===2?1:.85);const H=24*s,cw=15*s,ch=11*s;
+ ctx.save();ctx.strokeStyle='#2a1a0e';ctx.lineWidth=1.6*s;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-H);ctx.stroke();
+ const wave=Math.sin(mapAnim*2+x*.05)*1.2*s;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,y-H);ctx.quadraticCurveTo(x+cw*.5,y-H-2*s+wave,x+cw,y-H+wave*.5);ctx.lineTo(x+cw*.78,y-H+ch*.5+wave*.3);ctx.lineTo(x+cw,y-H+ch+wave*.5);ctx.quadraticCurveTo(x+cw*.5,y-H+ch-2*s+wave,x,y-H+ch);ctx.closePath();ctx.fill();ctx.strokeStyle='rgba(20,12,6,.8)';ctx.lineWidth=1*s;ctx.stroke();
+ const m=BANNER_MARK[own];if(m){const c=parseInt((col||'#888').slice(1),16);const lum=((c>>16)&255)*.3+((c>>8)&255)*.59+(c&255)*.11;ctx.fillStyle=lum>140?'#1b140e':'#f3e6c6';ctx.font=`bold ${Math.round(8.5*s)}px Cinzel,serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(m,x+cw*.42,y-H+ch*.52+wave*.3);}
+ ctx.fillStyle='#c8a040';ctx.beginPath();ctx.arc(x,y-H,1.6*s,0,6.28);ctx.fill();ctx.restore();ctx.textAlign='center';ctx.textBaseline='top';}
 function drawOneShip(x,y,s,col,hostile){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle='#3a2414';ctx.beginPath();ctx.moveTo(-11,2);ctx.quadraticCurveTo(0,9,11,2);ctx.lineTo(13,-3);ctx.lineTo(9,1);ctx.lineTo(-9,1);ctx.lineTo(-13,-3);ctx.closePath();ctx.fill();ctx.fillStyle=col;ctx.fillRect(-6,-13,12,11);ctx.strokeStyle='#2a1a10';ctx.lineWidth=1;ctx.strokeRect(-6,-13,12,11);if(col==='#f0c64a'||hostile){ctx.strokeStyle=hostile?'#3a0d08':'#9b3520';ctx.beginPath();for(let k=-4;k<=4;k+=4){ctx.moveTo(k,-13);ctx.lineTo(k,-2);}ctx.stroke();}ctx.restore();}
 function pickAt(sx,sy){const hit=[];for(const f of S.fleets){const p=w2s(f.x,f.y);const d=Math.hypot(p.x-sx,p.y-sy+4);if(d<16)hit.push({t:'fleet',id:f.id,d});}
  for(const a of S.ai){if(!aiVisible(a))continue;const p=w2s(a.x,a.y);const d=Math.hypot(p.x-sx,p.y-sy+4);if(d<15)hit.push({t:'ai',id:a.id,d:d+1});}
@@ -612,7 +624,7 @@ function changeRel(id,d){const st=S.sets[id];if(st.own==='ind')st.rel=clamp(st.r
 function relWord(r){return r>=60?'Friends':r>=25?'Friendly':r>-15?'Wary':r>-50?'Hostile':'Blood-feud';}
 function facPower(f){let p=0;for(const s of SETS)if(S.sets[s.id].own===f)p+=S.sets[s.id].men;return p;}
 function homeDefense(){let d=S.hird+S.berserk*1.6+S.bow*.6+S.pop*.2*.6;for(const f of S.fleets)if(f.at===S.home)d+=fleetPower(f);return d*(1+[0,.3,.6,1][S.bld.wall]);}
-function setDefense(id){const st=S.sets[id],s=SET[id];if(id===S.home)return homeDefense();if(st.own==='player')return(st.gar*1.05*(hasSpec(id,'fort')?2:1)+(st.trib?st.men*.8:baseMen(s)*.3))*(1+.3*wallOf(s))*holdDefMult(id);return st.men*.68*(1+.3*wallOf(s));}
+function setDefense(id){const st=S.sets[id],s=SET[id];if(id===S.home)return homeDefense();if(st.own==='player')return(st.gar*1.05*(hasSpec(id,'fort')?2:1)+(st.trib?st.men*.8:baseMen(s)*.3))*(1+.3*wallOf(s))*holdDefMult(id)*(1+.45*(st.pal||0));return st.men*.68*(1+.3*wallOf(s));}
 
 /* ---- daily tick ---- */
 let lastDay=-1;
@@ -624,7 +636,7 @@ function dayTick(){
  const up=totalMen('hird')*UPKEEP.hird+totalMen('bow')*UPKEEP.bow+totalMen('berserk')*UPKEEP.berserk;S.res.silver-=up;
  if(S.res.silver<0){S.res.silver=0;S.loyalty-=.6;if(d%15===0)log('Your hird grumbles: there is no silver left for rings and gifts.','war');}
  if(S.res.food<0){S.res.food=0;const lost=rnd()<S.pop*.0025?1:0;S.pop=Math.max(5,S.pop-lost);S.loyalty-=.5;if(d%7===0){log('Hunger stalks your hall. Folk are leaving or dying.','war');toast('Your people are starving! Raid, trade or buy grain.');}}
- else if(S.res.food>mouths()*4&&S.pop<popCap())S.pop+=S.pop*.0007*(1+S.renown/600)+(rnd()<.04?1:0);
+ else if(S.res.food>mouths()*4&&S.pop<popCap())S.pop+=S.pop*.0013*(1+S.renown/600)+(rnd()<.07?1:0);
  if(S.pop>popCap())S.pop-=(S.pop-popCap())*.01;
  if(S.res.silver>0&&S.res.food>0)S.loyalty+=(58-S.loyalty)*.004;
  S.loyalty=clamp(S.loyalty,0,100);
@@ -715,11 +727,11 @@ const MARKETS=SETS.filter(s=>s.kind==='market').map(s=>s.id);
 function aiVisible(a){if(LOS&&LOS.length)return inSight(a.x,a.y);for(const f of S.fleets)if(Math.hypot(a.x-f.x,a.y-f.y)<85)return true;for(const s of SETS){if(S.sets[s.id].own!=='player')continue;const g=SG[s.id];if(Math.hypot(a.x-g.x,a.y-g.y)<(s.id===S.home?130:100))return true;}return false;}
 function spawnTrader(){const from=pick(MARKETS);const cands=MARKETS.filter(m=>m!==from&&dist(SG[from].dock,SG[m].dock)<=1100);if(!cands.length)return;const to=pick(cands);const a=SG[from].dock,b=SG[to].dock;const p=findPath(a.x,a.y,b.x,b.y);if(!p)return;
  const ships=rnd()<.55?1:rnd()<.7?2:3;const fac=S.sets[from].own==='player'?'ind':S.sets[from].own;const g=pick(SET[from].prod);
- S.ai.push({id:S.nextId++,kind:'trade',fac,from,to,x:a.x,y:a.y,path:p,ships,men:ships*ri(8,14),value:Math.round(ships*(50+rnd()*140)),good:g,goods:ships*ri(8,20)});}
+ const escort=ships>=3?ri(18,40):ships===2&&rnd()<.4?ri(10,22):0;S.ai.push({id:S.nextId++,kind:'trade',fac,from,to,x:a.x,y:a.y,path:p,ships,escort,men:ships*ri(10,18)+escort,value:Math.round(ships*(30+rnd()*70)),good:g,goods:ships*ri(6,16)});}
 // local boats: fishermen and coastal traders between neighbouring villages
 function spawnCoaster(){const s0=pick(SETS);const g0=SG[s0.id].dock;const cands=SETS.filter(s=>s.id!==s0.id&&dist(SG[s.id].dock,g0)<380);if(!cands.length)return;const s1=pick(cands);const b=SG[s1.id].dock;const p=findPath(g0.x,g0.y,b.x,b.y);if(!p)return;
- const st=S.sets[s0.id];const fac=st.own==='player'?'ind':st.own;const g=pick(s0.prod);S.ai.push({id:S.nextId++,kind:'trade',fac,from:s0.id,to:s1.id,x:g0.x,y:g0.y,path:p,ships:1,men:ri(4,9),value:Math.round(15+rnd()*45),good:g,goods:ri(4,10)});}
-function moveAI(dd){for(const a of S.ai.slice()){const sp=a.kind==='trade'?88:110;const done=stepAlong(a,dd,sp);
+ const st=S.sets[s0.id];const fac=st.own==='player'?'ind':st.own;const g=pick(s0.prod);S.ai.push({id:S.nextId++,kind:'trade',fac,from:s0.id,to:s1.id,x:g0.x,y:g0.y,path:p,ships:1,men:ri(4,9),value:Math.round(10+rnd()*30),good:g,goods:ri(4,10)});}
+function moveAI(dd){for(const a of S.ai.slice()){if(a.held)continue;const sp=a.kind==='trade'?88:110;const done=stepAlong(a,dd,sp);
   if(a.kind==='raid'&&!a.met){for(const f of S.fleets){if(f.state==='battle')continue;if(Math.hypot(a.x-f.x,a.y-f.y)<9&&aiVisible(a)){a.met=true;encounter(f,a);return;}}}
   if(done){S.ai=S.ai.filter(x=>x!==a);if(a.kind==='raid')raidArrive(a);else if(a.kind==='war')warArrive(a);}}}
 function aiRaidCheck(){if(year()===START_YEAR&&doy()<150)return;let n=0;const cap=1+Math.min(2,holdings().length>>1);
@@ -746,8 +758,10 @@ function raidArrive(a){const id=a.target;const st=S.sets[id];if(st.own!=='player
   if(S.facs[newOwn])S.facs[newOwn].griev=Math.max(0,S.facs[newOwn].griev-1);}}
 
 /* ---- sea fights ---- */
-function encounter(f,a){setPaused(true);SEL={t:'fleet',id:f.id};queueEvent(()=>evEncounter(f,a));}
-function seaFight(f,a){const P0=fleetPower(f),E0=a.men*(a.kind==='trade'?.55:a.fac==='frank'?1.2:.95);let P=P0,E=E0;const chief=f.chief?1.1:1;
+function encounter(f,a){a.held=true;setPaused(true);SEL={t:'fleet',id:f.id};queueEvent(()=>evEncounter(f,a));}
+// chance a merchant gets away when you try to board: more ships and escorts help it; a seafarer captain, fast ships and more hulls of yours cut it off
+function escapeChance(f,a){return clamp(.28+.08*(a.ships-1)+(a.escort?.08:0)-(has(fleetLeader(f),'seafarer')?.12:0)-(fleetSpeed(f)>=125?.08:0)-.05*Math.max(0,fleetShips(f).length-1)-(isSailSeason(doy())?0:.05),.08,.6);}
+function seaFight(f,a){const P0=fleetPower(f),E0=a.kind==='trade'?(a.men-(a.escort||0))*.75+(a.escort||0)*1.05:a.men*(a.fac==='frank'?1.2:.95);let P=P0,E=E0;const chief=f.chief?1.1:1;
  for(let r=0;r<12;r++){const lp=E*(.1+rnd()*.06),le=P*chief*(.1+rnd()*.06);P-=lp;E-=le;if(E<E0*.4||P<P0*.4)break;}
  const win=E/E0<P/P0;const lossFrac=clamp(1-P/P0,0,.95);const lost={};for(const k of['hird','bondi','bow','berserk']){const l=Math.round((f.men[k]||0)*lossFrac*.75);f.men[k]-=l;lost[k]=l;}
  const dead=Object.values(lost).reduce((x,y)=>x+y,0);return{win,dead,eLeft:E/E0};}
@@ -756,7 +770,7 @@ function seaFight(f,a){const P0=fleetPower(f),E0=a.men*(a.kind==='trade'?.55:a.f
 const ACT={};
 let modalT=0;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;if(performance.now()-modalT<350&&b.closest('#modal'))return;const f=ACT[b.dataset.act];if(f){e.preventDefault();f(b.dataset.arg,b);}});
-function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;$('toasts').appendChild(t);t.onclick=()=>t.remove();setTimeout(()=>t.remove(),7000);while($('toasts').children.length>5)$('toasts').firstChild.remove();}
+function toast(msg){const t=document.createElement('div');t.className='toast';t.textContent=msg;const tx=document.createElement('span');tx.className='tx';tx.textContent='✕';t.appendChild(tx);$('toasts').appendChild(t);t.onclick=()=>t.remove();setTimeout(()=>t.remove(),7000);while($('toasts').children.length>5)$('toasts').firstChild.remove();}
 let modalOpen=false,modalOnClose=null;const EVQ=[];
 function showModal(html,onClose){if(!modalOpen)modalT=performance.now();$('mbox').innerHTML=html;$('modal').classList.remove('hidden');modalOpen=true;modalOnClose=onClose||null;$('mbox').scrollTop=0;}
 function closeModal(){$('modal').classList.add('hidden');modalOpen=false;const c=modalOnClose;modalOnClose=null;if(c)c();sideDirty=true;setTimeout(runQueue,0);}
@@ -806,7 +820,7 @@ function renderSide(){if(!sideDirty)return;if(sidePressT&&performance.now()-side
  h+=newsCard();
  h+=selCard();
  if(S.fleets.length){h+=`<div class="card"><h3>Fleets</h3>${S.fleets.map(f=>`<div class="fleetrow ${SEL&&SEL.t==='fleet'&&SEL.id===f.id?'sel':''}" data-act="selfleet" data-arg="${f.id}"><span>⛵ ${esc(f.name)}${f.chief?' ★':''}</span><span class="small">led by ${esc(leaderLabel(f))}</span><span class="small">${fleetShips(f).length} ships · ${fleetMen(f)} men · ${f.at?esc(SET[f.at].name):f.path&&f.path.length?'at sea':'adrift'}</span></div>`).join('')}</div>`;}
- h+=rivalsCard();
+ h+=powersCard();
  const th=S.ai.filter(a=>a.kind==='raid'&&aiVisible(a));if(th.length)h+=`<div class="card" style="border-color:#9b2a1a"><h3>Sails sighted!</h3>${th.map(a=>`<div class="fleetrow" data-act="selai" data-arg="${a.id}">⚠ ${esc(raidName(a))}: ${a.ships} ships, about ${a.men} men, heading for ${esc(SET[a.target].name)}</div>`).join('')}</div>`;
  if(h!==sideHTML){sideHTML=h;$('side').innerHTML=h;}
  let mc='';if(SEL&&SEL.t==='set'&&SET[SEL.id]){SEL_INLINE=true;mc=selCard();SEL_INLINE=false;if(mc)mc=`<button class="x xbtn" data-act="selclose">✕</button>`+mc;}if(mc!==mapcardHTML){mapcardHTML=mc;$('mapcard').innerHTML=mc;$('mapcard').style.display=mc?'block':'none';}}
@@ -887,7 +901,7 @@ function hallHTML(){const tabs=[['bld','Buildings'],['war','Warband'],['ships','
   ${S.kids.length?`<table class="t"><tr><th>Children</th><th>Age</th></tr>${S.kids.map(k=>`<tr><td>${esc(k.name)} (${k.sex==='m'?'son':'daughter'})</td><td>${year()-k.born}</td></tr>`).join('')}</table>`:'<p class="small">No children yet.</p>'}
   <p class="small">Heir: <b>${heir?esc(heir.name)+(year()-heir.born<14?' (a child: there would be a regency)':''):'none; a kinsman would claim the hall'}</b></p>
   ${S.spouse?'':`<button data-act="localmatch" ${S.res.silver<40?'disabled':''}>Marry a daughter of a local farmer (40 silver bride-price)</button>`}`;}
- if(hallTab==='hold'){const hs=holdings();h+=hs.length?`<p class="small">Each holding has one plot per size. Shape each place for one purpose: fields, trade, defence, warriors, ships or worship. A steward (one of your captains) rules it in your name.</p><table class="t"><tr><th>Place</th><th>Status</th><th>Plots</th><th>Steward</th><th>Yield each harvest</th><th></th></tr>${hs.map(id=>{const s=SET[id],st=S.sets[id];const Y=holdYield(id);const sc=captById(st.stew);return`<tr><td><a href="#" data-act="selset" data-arg="${id}">${esc(s.name)}</a><div class="small">${st.trib?'':'garrison '+st.gar}</div></td><td>${st.trib?'Tributary':st.fief?'Jarldom':'Held'}</td><td class="small">${st.trib?'—':specOf(id).map(k=>SPEC[k].icon+' '+esc(SPEC[k].n)).join('<br>')+(specOf(id).length<specSlots(id)?`<br><button class="sm" data-act="specpick" data-arg="${id}">Develop (${specSlots(id)-specOf(id).length} free)</button>`:'')}</td><td class="small">${st.trib?'—':sc?esc(captName(sc))+(st.fief?'':` <button class="sm alt" data-act="captrecall" data-arg="${id}">Recall</button>`):`<button class="sm" data-act="stewpick" data-arg="${id}">Appoint</button>`}</td><td class="small">${Math.round(Y.food)} food, ${Math.round(Y.silver)} silver${Y.timber?', '+Math.round(Y.timber)+' timber':''}</td><td>${st.trib?`<button class="sm alt" data-act="release" data-arg="${id}">Release</button>`:st.fief?'':`<button class="sm alt" data-act="maketrib" data-arg="${id}">Make tributary</button>`}</td></tr>`;}).join('')}</table><p class="small">To change a garrison, or to turn a tributary into a holding you rule directly, bring a fleet there and go ashore.</p>`:'<p><i>You hold no land beyond your own. Conquer a village, or frighten one into paying tribute.</i></p>';}
+ if(hallTab==='hold'){const hs=holdings();h+=hs.length?`<p class="small">Each holding has one plot per size. Shape each place for one purpose: fields, trade, defence, warriors, ships or worship. A steward (one of your captains) rules it in your name.</p><table class="t"><tr><th>Place</th><th>Status</th><th>Plots</th><th>Steward</th><th>Yield each harvest</th><th></th></tr>${hs.map(id=>{const s=SET[id],st=S.sets[id];const Y=holdYield(id);const sc=captById(st.stew);return`<tr><td><a href="#" data-act="selset" data-arg="${id}">${esc(s.name)}</a><div class="small">${st.trib?'':'garrison '+st.gar}</div></td><td>${st.trib?'Tributary':st.fief?'Jarldom':'Held'}${st.trib?'':`<div class="small">${palHTML(id)}</div>`}</td><td class="small">${st.trib?'—':specOf(id).map(k=>SPEC[k].icon+' '+esc(SPEC[k].n)).join('<br>')+(specOf(id).length<specSlots(id)?`<br><button class="sm" data-act="specpick" data-arg="${id}">Develop (${specSlots(id)-specOf(id).length} free)</button>`:'')}</td><td class="small">${st.trib?'—':sc?esc(captName(sc))+(st.fief?'':` <button class="sm alt" data-act="captrecall" data-arg="${id}">Recall</button>`):`<button class="sm" data-act="stewpick" data-arg="${id}">Appoint</button>`}</td><td class="small">${Math.round(Y.food)} food, ${Math.round(Y.silver)} silver${Y.timber?', '+Math.round(Y.timber)+' timber':''}</td><td>${st.trib?`<button class="sm alt" data-act="release" data-arg="${id}">Release</button>`:st.fief?'':`<button class="sm alt" data-act="maketrib" data-arg="${id}">Make tributary</button>`}</td></tr>`;}).join('')}</table><p class="small">To change a garrison, or to turn a tributary into a holding you rule directly, bring a fleet there and go ashore.</p>`:'<p><i>You hold no land beyond your own. Conquer a village, or frighten one into paying tribute.</i></p>';}
  return h+'</div>';}
 ACT.build=k=>{const l=S.bld[k],c=BLD[k].cost[l+1];if(!c||S.building||!canAfford(c))return;pay(c);S.building={k,left:c.days};log(`Work begins on the ${BLD[k].n}.`);toast(`You ordered: ${BLD[k].n}, level ${l+1} (${c.days} days).`);rerenderHall();};
 ACT.buildship=k=>{const T=SHIPS[k];if(S.yardJob||!canAfford(T.cost)||S.bld.yard<T.yard)return;pay(T.cost);const used=S.ships.map(s=>s.name);const nm=SHIP_NAMES.find(n=>!used.includes(n))||('Ship '+S.nextId);S.yardJob={type:k,left:T.days,name:nm};log(`The shipwrights lay the keel of a ${T.n}.`);rerenderHall();};
@@ -952,8 +966,8 @@ ACT.felaunch=()=>{let f=FE.fid?fleetById(FE.fid):null;const g=SG[S.home].dock;
 /* ================= ARRIVAL ================= */
 function openArrival(f,id){const s=SET[id],st=S.sets[id];st.known=true;const r=relOf(id);let h=`<button class="x" data-act="close">✕</button><h2>${esc(f.name)} at ${esc(s.name)}</h2>`;
  if(st.own==='player'){h+=`<p>${esc(s.name)} is ${st.trib?'your tributary':'your holding'}.</p>`;
-  if(!st.trib)h+=`<h3>Garrison: ${st.gar} hirdmen</h3><p class="small">A garrison keeps the place loyal and guards it against raiders. Hirdmen left here are still paid from your treasury.</p><div class="row"><button data-act="gar" data-arg="${f.id}:${id}:5" ${f.men.hird<5?'disabled':''}>Leave 5 hirdmen</button><button data-act="gar" data-arg="${f.id}:${id}:-5" ${st.gar<5||fleetMen(f)+5>fleetSeats(f)?'disabled':''}>Take 5 aboard</button></div>`;
-  if(st.trib)h+=`<h3>Tributary</h3><p class="small">Their own chief rules and pays you half the yield. Leave a garrison to rule it directly: full yield and plots you can develop, but you must defend it.</p><div class="row">${[5,10,20].map(n=>`<button data-act="directrule" data-arg="${f.id}:${id}:${n}" ${f.men.hird<n?'disabled':''}>Rule directly (leave ${n} hirdmen)</button>`).join('')}</div>`;
+  if(!st.trib)h+=`<h3>Garrison: ${st.gar} hirdmen <span class="small">(at least ${minGar(id)} must stay)</span></h3><p class="small">A garrison keeps the place loyal and guards it against raiders. Hirdmen left here are still paid from your treasury.</p><div class="row"><button data-act="gar" data-arg="${f.id}:${id}:5" ${f.men.hird<5?'disabled':''}>Leave 5 hirdmen</button><button data-act="gar" data-arg="${f.id}:${id}:-5" ${st.gar-5<minGar(id)||fleetMen(f)+5>fleetSeats(f)?'disabled':''}>Take 5 aboard</button></div>`;
+  if(st.trib)h+=`<h3>Tributary</h3><p class="small">Their own chief rules and pays you half the yield. Leave a garrison to rule it directly: full yield and plots you can develop, but you must defend it.</p><div class="row">${[5,10,20].filter(n=>n>=minGar(id)).map(n=>`<button data-act="directrule" data-arg="${f.id}:${id}:${n}" ${f.men.hird<n?'disabled':''}>Rule directly (leave ${n} hirdmen)</button>`).join('')}</div>`;
   if(s.kind==='market')h+=`<div class="row" style="margin-top:8px"><button data-act="market" data-arg="${f.id}:${id}">Trade at the market</button></div>`;
   h+=`<div class="row" style="margin-top:12px"><button class="alt" data-act="close">Back to the map</button></div>`;showModal(h);return;}
  const fp=Math.round(fleetPower(f)),dp=Math.round(setDefense(id));
@@ -969,8 +983,8 @@ function openArrival(f,id){const s=SET[id],st=S.sets[id];st.known=true;const r=r
  if(!S.spouse&&marrySeat(id)){const why=marryBlock(id);h+=`<button class="choice" data-act="marry" data-arg="${f.id}:${id}" ${why?'disabled':''}>Seek a marriage with ${esc(st.own==='ind'?'the chieftain of '+s.name:facRuler(st.own))}'s kin<small>${why?esc(why):'An alliance by marriage: heirs, and a friend who will not raid you.'}</small></button>`;}
  h+=`<button class="choice alt" data-act="close">Stay aboard<small>Stay at anchor here.</small></button>`;showModal(h);}
 function arrivalFlavor(s,st,r){if(S.t-st.raided<200)return'Burnt thatch and fresh graves. They remember you, and they watch your sails with hatred.';if(r<-50)return'Horns sound along the shore. Armed men gather on the beach before your keels touch sand.';if(s.kind==='market')return'Dozens of ships are drawn up on the strand. Smoke rises from the workshops; merchants weigh silver on folding scales.';if(s.kind==='sacred')return'Above the bay stands a hall of the gods, its gables carved with beasts. Offerings hang from the trees nearby.';if(s.kind==='fort')return'A ring of earth and timber crowns the hill. Watchers on the wall follow your ships.';if(s.kind==='seat')return'A great hall stands among the farms, smoke curling from its roof-hole. The chieftain\'s men watch you land.';return'A cluster of farms by the shore: longhouses, byres and fishing boats pulled up on the shingle.';}
-ACT.gar=a=>{const[fid,id,n]=a.split(':');const f=fleetById(+fid),st=S.sets[id];const k=+n;if(k>0){const m=Math.min(k,f.men.hird);f.men.hird-=m;st.gar+=m;}else{const m=Math.min(-k,st.gar,fleetSeats(f)-fleetMen(f));st.gar-=m;f.men.hird+=m;}openArrival(f,id);};
-ACT.gift=a=>{const[fid,id]=a.split(':');const f=fleetById(+fid);spend(f,20);changeRel(id,10);log(`You feast with the folk of ${SET[id].name} and give gifts.`);openArrival(f,id);};
+ACT.gar=a=>{const[fid,id,n]=a.split(':');const f=fleetById(+fid),st=S.sets[id];const k=+n;if(k>0){const m=Math.min(k,f.men.hird);f.men.hird-=m;st.gar+=m;}else{const m=Math.min(-k,st.gar-(st.trib?0:minGar(id)),fleetSeats(f)-fleetMen(f));if(m<=0){toast(fleetSeats(f)-fleetMen(f)<=0?`There is no room aboard ${f.name} for more men.`:`At least ${minGar(id)} hirdmen must stay to hold ${SET[id].name}. Make it a tributary if you want them all back.`);openArrival(f,id);return;}st.gar-=m;f.men.hird+=m;}openArrival(f,id);};
+ACT.gift=a=>{const[fid,id]=a.split(':');const f=fleetById(+fid);if(purse(f)<20){toast('You need 20 silver for a feast.');return;}const fromFleet=f&&f.silver>=20;spend(f,20);changeRel(id,10);const r=relOf(id);log(`You feast with the folk of ${SET[id].name} and give gifts. Their mood: ${relWord(r)} (${Math.round(r)}).`,'good');toast(`Feast at ${SET[id].name}: −20 silver${fromFleet?' (from the fleet\'s purse)':''}. Their mood is now ${relWord(r)} (${Math.round(r)}).`);openArrival(f,id);};
 function spend(f,n){const a=Math.min(f?f.silver:0,n);if(f)f.silver-=a;S.res.silver-=n-a;}
 const purse=f=>S.res.silver+(f?f.silver:0);
 ACT.hire=a=>{const[fid,id]=a.split(':');const f=fleetById(+fid);const n=Math.min(10,fleetSeats(f)-fleetMen(f),hirdCap()-totalMen('hird'),Math.floor(purse(f)/12),Math.max(0,Math.round(S.renown/15)+3));if(n<=0){toast(hirdCap()<=totalMen('hird')?'Your hall cannot keep more hirdmen.':'No one here will follow you yet; your name is not known well enough.');return;}spend(f,n*12);f.men.hird+=n;log(`${n} landless warriors at ${SET[id].name} swear themselves to you.`,'good');openArrival(f,id);};
@@ -1044,6 +1058,10 @@ const TRAITS={
 };
 const TRAIT_KEYS=Object.keys(TRAITS);
 const MAX_CAPTS=6;
+const minGar=id=>SET[id].size*5;
+const PAL_COST=[{timber:60,silver:20},{timber:140,silver:60}];
+function palHTML(id){const st=S.sets[id],l=st.pal||0;return`Walls: <b>${['none','palisade','stout palisade'][l]}</b> · defence ≈ <b>${Math.round(setDefense(id))}</b>${l<2?` <button class="sm" data-act="palbuild" data-arg="${id}" ${canAfford(PAL_COST[l])?'':'disabled'}>${l?'Strengthen':'Build palisade'} (${esc(costStr(PAL_COST[l]))})</button>`:''}`;}
+ACT.palbuild=id=>{const st=S.sets[id];if(!st||st.own!=='player'||st.trib)return;const l=st.pal||0;if(l>=2||!canAfford(PAL_COST[l]))return;pay(PAL_COST[l]);st.pal=l+1;log(`${SET[id].name}: a ${l?'stouter palisade':'palisade'} goes up around the place.`,'good');rerenderHall();};
 const vetLvl=k=>{const v=(S.vet&&S.vet[k])||0;return v>=12?3:v>=6?2:v>=2?1:0;};
 const berserkCap=()=>12+8*rank()+(S.bld.hof>=2?6:0);
 function rollTraits(){const a=pick(TRAIT_KEYS);let b=pick(TRAIT_KEYS);let n=0;while((b===a||(a==='bold'&&b==='cautious')||(a==='cautious'&&b==='bold')||(a==='beloved'&&b==='cruel')||(a==='cruel'&&b==='beloved'))&&n++<20)b=pick(TRAIT_KEYS);return[a,b];}
@@ -1060,8 +1078,13 @@ function fleetLeader(f){return f.chief?null:f.capt?captById(f.capt):null;}
 function leaderLabel(f){if(f.chief)return rulerName(S.ruler);const c=fleetLeader(f);return c?captName(c):'a helmsman';}
 function captBaseLoy(c){return(c.son?72:56)-(has(c,'ambitious')?10:0)+(has(c,'beloved')?8:0);}
 function captainMorale(f){if(f.chief)return 10;const c=fleetLeader(f);if(!c)return-10;return captLvl(c)*5+(has(c,'beloved')?15:0)+(has(c,'bold')?10:0);}
-function captMonthly(){for(const c of S.capts.slice()){const base=captBaseLoy(c);c.loy+=(base-c.loy)*.08;if(captFree(c)&&!has(c,'beloved'))c.loy-=1.2;
-  if(c.loy<70&&rnd()<.04&&rivalIds().length&&!S.flags.bribeEv){const f=pick(rivalIds()),R=S.rivals[f];S.flags.bribeEv=1;queueEvent(()=>{S.flags.bribeEv=0;if(!S.capts.includes(c))return;showEvent(`Gifts from Jarl ${R.name}`,`Word reaches you that Jarl ${R.name} of the ${R.people} has sent ${captName(c)} a gold arm-ring and a fine horse, with fair words about how a man of his worth deserves a greater lord.`,[{t:'Match the gift (40 silver)',sub:'He stays content.',dis:S.res.silver<40,fn:()=>{S.res.silver-=40;c.loy=clamp(c.loy+10,0,100);}},{t:'Shame him before the hall',sub:'−15 loyalty, but others see you will not be crossed.',fn:()=>{c.loy=clamp(c.loy-15,0,100);S.loyalty=clamp(S.loyalty+4,0,100);}},{t:'Ignore it',sub:'The gift does its work: −20 loyalty.',fn:()=>{c.loy=clamp(c.loy-20,0,100);}}],`<div class="evpic">${pimg(portraitOf('capt',c),'big')}</div>`);});}if(has(c,'greedy')&&S.res.silver<200)c.loy-=1.2;if(S.loyalty<30)c.loy-=1;c.loy=clamp(c.loy,0,100);
+function captMonthly(){
+ // a held place with too few men to hold it may throw off your rule
+ for(const id of holdings()){const st=S.sets[id];if(st.trib||st.fief||st.stew||st.gar>=minGar(id))continue;if(rnd()<.2){st.own='ind';st.rel=-40;st.men=Math.round(baseMen(SET[id])*.6);st.gar=0;log(`${SET[id].name} rises against your thin garrison and throws off your rule!`,'war');toast(`${SET[id].name} has rebelled: its garrison was too small.`);}}
+ // a rival with no halls left is finished
+ for(const f of rivalIds()){if(!rivalPlaces(f).length){const R=S.rivals[f];R.alive=false;log(`Jarl ${R.name}, with no hall left to call his own, flees over the sea and is heard of no more.`,'hist');}}
+for(const c of S.capts.slice()){const base=captBaseLoy(c);c.loy+=(base-c.loy)*.08;if(captFree(c)&&!has(c,'beloved'))c.loy-=1.2;
+  if(c.loy<70&&rnd()<.04&&rivalIds().some(x=>rivalPlaces(x).length)&&!S.flags.bribeEv){const f=pick(rivalIds().filter(x=>rivalPlaces(x).length)),R=S.rivals[f];S.flags.bribeEv=1;queueEvent(()=>{S.flags.bribeEv=0;if(!S.capts.includes(c))return;showEvent(`Gifts from Jarl ${R.name}`,`Word reaches you that Jarl ${R.name} of the ${R.people} has sent ${captName(c)} a gold arm-ring and a fine horse, with fair words about how a man of his worth deserves a greater lord.`,[{t:'Match the gift (40 silver)',sub:'He stays content.',dis:S.res.silver<40,fn:()=>{S.res.silver-=40;c.loy=clamp(c.loy+10,0,100);}},{t:'Shame him before the hall',sub:'−15 loyalty, but others see you will not be crossed.',fn:()=>{c.loy=clamp(c.loy-15,0,100);S.loyalty=clamp(S.loyalty+4,0,100);}},{t:'Ignore it',sub:'The gift does its work: −20 loyalty.',fn:()=>{c.loy=clamp(c.loy-20,0,100);}}],`<div class="evpic">${pimg(portraitOf('capt',c),'big')}</div>`);});}if(has(c,'greedy')&&S.res.silver<200)c.loy-=1.2;if(S.loyalty<30)c.loy-=1;c.loy=clamp(c.loy,0,100);
   if(c.loy<25&&!S.flags.captEv&&rnd()<(has(c,'ambitious')?.5:.2)){S.flags.captEv=1;queueEvent(()=>evCaptainDemand(c));}}}
 function captYearly(){for(const k of S.kids){if(k.sex!=='m'||year()-k.born!==15)continue;if(S.capts.some(c=>c.son&&c.name===k.name&&c.born===k.born))continue;if(S.capts.length>=MAX_CAPTS)continue;const c=newCaptain({name:k.name,nick:'',born:k.born,son:true,loy:75});log(`${k.name}, your son, comes of age at fifteen and takes his place among your captains (${c.traits.map(t=>TRAITS[t].n).join(', ')}).`,'good');}
  for(const c of S.capts.slice()){const age=year()-c.born;const pd=age<45?.01:age<60?.04:.15;if(rnd()<pd)captDies(c,'dies of a fever in the winter dark');}}
@@ -1073,7 +1096,7 @@ function evCaptainDemand(c){S.flags.captEv=0;if(!S.capts.includes(c))return;cons
  showEvent(`${captName(c)} is restless`,`${captName(c)} stands up in your hall and says that a lord who keeps his captains poor will soon have none. He wants a greater share. ${threat}`,[
   {t:'Give him a rich gift (60 silver)',sub:'+35 loyalty.',dis:S.res.silver<60,fn:()=>{S.res.silver-=60;c.loy=clamp(c.loy+35,0,100);log(`You give ${captName(c)} a rich gift. He is satisfied, for now.`);}},
   {t:'Grant him a holding of his own',sub:hs.length?`He becomes jarl of ${SET[hold&&hs.includes(hold)?hold:hs[0]].name} under you. It yields half as much, but he will be loyal for years.`:'You hold no land to grant.',dis:!hs.length,fn:()=>{const id=hold&&hs.includes(hold)?hold:hs[0];const st=S.sets[id];st.stew=c.id;st.fief=1;c.loy=95;for(const f of S.fleets)if(f.capt===c.id)f.capt=null;log(`You grant ${SET[id].name} to ${captName(c)} as his jarldom.`,'hist');}},
-  {t:'Refuse him',cls:'red',sub:threat,fn:()=>captBetrays(c)}],`<div class="evpic">${pimg(portraitOf('capt',c),'big')}</div>`);}
+  {t:'Refuse him',cls:'red',sub:threat,fn:()=>captBetrays(c)}],`<div class="evpic">${pimg(portraitOf('capt',c),'big')}</div>`,{noX:1});}
 function captBetrays(c){const hold=captHold(c),fl=captFleet(c);
  if(has(c,'ambitious')&&hold){const st=S.sets[hold];st.own='ind';st.rel=-60;st.men=Math.round(st.gar*1.2+baseMen(SET[hold])*.5);st.gar=0;st.stew=0;st.trib=false;S.capts=S.capts.filter(x=>x!==c);log(`${captName(c)} declares himself lord of ${SET[hold].name} and shuts the gates against you!`,'war');toast(`${captName(c)} has rebelled at ${SET[hold].name}!`);addRenown(-15,'a captain\'s rebellion');return;}
  if(has(c,'ambitious')&&fl){const men=fleetMen(fl);for(const sh of fleetShips(fl))S.ships=S.ships.filter(x=>x!==sh);S.fleets=S.fleets.filter(x=>x!==fl);S.capts=S.capts.filter(x=>x!==c);log(`${captName(c)} turns his ships away. He sails off with ${men} of your men to become a sea-king.`,'war');toast(`${captName(c)} has deserted with his fleet!`);addRenown(-15,'a captain\'s desertion');
@@ -1124,7 +1147,7 @@ function rivalSeatCheck(f,byPlayer){const R=S.rivals&&S.rivals[f];if(!R||!R.aliv
 function evRivalFate(f){const R=S.rivals[f];showEvent(`Jarl ${R.name} is in your hands`,`Your men drag Jarl ${R.name} ${R.nick} out of the ruins of his hall. His people are scattered and his ships are yours to burn. He stands before you bloodied but unbowed.`,[
  {t:'Put him to death',sub:'+20 renown. His kin and friends will remember.',cls:'red',fn:()=>{addRenown(20,`the death of Jarl ${R.name}`);if(R.friend&&S.facs[R.friend])S.facs[R.friend].griev+=1;log(`Jarl ${R.name} is put to death.`,'hist');}},
  {t:'Send him into exile',sub:'+8 renown. He sails away with a handful of men.',fn:()=>{addRenown(8,`driving out Jarl ${R.name}`);log(`Jarl ${R.name} sails into exile.`,'hist');}},
- {t:'Take his oath',sub:S.capts.length<MAX_CAPTS?'He becomes one of your captains: ambitious, and not to be trusted far.':'You have too many captains already.',dis:S.capts.length>=MAX_CAPTS,cls:'gold',fn:()=>{const c=newCaptain({name:R.name,nick:R.nick,born:R.born,traits:['ambitious',pick(['bold','fierce','seafarer','shrewd','cruel'])],loy:38,xp:6});addRenown(12,`Jarl ${R.name} bends the knee`);log(`Jarl ${R.name} kneels and swears to be your man.`,'hist');}}],`<div class="evpic">${pimg(portraitOf('rival',Object.assign({col:FACS[f].c},R)),'big')}</div>`);}
+ {t:'Take his oath',sub:S.capts.length<MAX_CAPTS?'He becomes one of your captains: ambitious, and not to be trusted far.':'You have too many captains already.',dis:S.capts.length>=MAX_CAPTS,cls:'gold',fn:()=>{const c=newCaptain({name:R.name,nick:R.nick,born:R.born,traits:['ambitious',pick(['bold','fierce','seafarer','shrewd','cruel'])],loy:38,xp:6});addRenown(12,`Jarl ${R.name} bends the knee`);log(`Jarl ${R.name} kneels and swears to be your man.`,'hist');}}],`<div class="evpic">${pimg(portraitOf('rival',Object.assign({col:FACS[f].c},R)),'big')}</div>`,{noX:1});}
 function rivalAnger(f){const R=S.rivals&&S.rivals[f];if(!R||!R.friend||!S.facs[R.friend])return;S.facs[R.friend].rel=clamp(S.facs[R.friend].rel-8,-100,100);if(rnd()<.5){S.facs[R.friend].griev++;log(`The ${FACS[R.friend].n} take up the cause of their kinsman Jarl ${R.name}.`,'war');}}
 function rivalYearly(){const r=rank();for(const f of rivalIds()){const R=S.rivals[f],st=S.facs[f];
   if(r>=1&&!st.ally)st.rel=clamp(st.rel-2-r*2,-100,100);
@@ -1196,6 +1219,16 @@ function intelMen(id){const I=intel(id);return I.men==null?'unknown (never seen 
 function intelWealth(id){const I=intel(id);if(I.wealth==null)return'unknown';const w=I.wealth>.8?'rich':I.wealth>.45?'recovering':'stripped bare';return I.live?w:w+' (then)';}
 function sightNote(id){const I=intel(id);if(I.live)return'';return`<p class="small" style="color:#7a5a20"><i>Out of sight. ${I.men==null?'You have never seen its warriors.':'What you know is from '+esc(dateStr(I.t))+'.'} Hold a place nearby or bring a fleet to see it now.</i></p>`;}
 function facKnown(f){let sum=0,unk=0,old=0;for(const s of SETS){const I=intel(s.id);if(I.own!==f)continue;if(I.men==null)unk++;else{sum+=I.men;if(!I.live)old++;}}return`≈${Math.round(sum/5)*5}${unk?'+?':''}${old?' (partly old news)':''}`;}
+
+function powersCard(){const rows=[];
+ for(const f of rivalIds()){const R=S.rivals[f];const pl=rivalPlaces(f);if(!pl.length)continue;rows.push(`<div class="fleetrow" data-act="selset" data-arg="${R.seat}"><span>${pimg(portraitOf('rival',Object.assign({col:FACS[f].c},R)),'xs')}<b style="color:${FACS[f].c}">■</b> Jarl ${esc(R.name)} <span class="pill">rival</span></span><span class="small">${pl.length} ${pl.length===1?'hall':'halls'} · ${facKnown(f)} men · ${relWord(S.facs[f].rel)}${R.friend?' · friend of the '+esc(FACS[R.friend].n):''}</span></div>`);}
+ const known=f=>SETS.some(s=>S.sets[s.id].own===f&&(S.sets[s.id].known||S.sets[s.id].rumor));const others=Object.keys(S.facs).filter(f=>!f.startsWith('rv')&&known(f));
+ const allies=others.filter(f=>S.facs[f].ally||S.facs[f].rel>=50),foes=others.filter(f=>!allies.includes(f)&&(S.facs[f].griev>0||S.facs[f].rel<=-35));
+ const seatOf=f=>FACS[f].seat||(SETS.find(s=>S.sets[s.id].own===f)||{}).id||'';
+ const row=(f,tag)=>`<div class="fleetrow" data-act="selset" data-arg="${seatOf(f)}"><span><b style="color:${FACS[f].c}">■</b> ${esc(FACS[f].n)} <span class="pill">${tag}</span></span><span class="small">${esc(facRuler(f))} · ${relWord(S.facs[f].rel)}${S.facs[f].griev?' · grievance '+S.facs[f].griev:''}</span></div>`;
+ for(const f of allies)rows.push(row(f,S.facs[f].ally?'allied by marriage':'friend'));for(const f of foes)rows.push(row(f,'hostile'));
+ for(const s of SETS.filter(s=>S.sets[s.id].own==='ind'&&S.sets[s.id].known&&dist(SG[s.id],SG[S.home])<420&&(S.sets[s.id].rel>=25||S.sets[s.id].rel<=-35)).slice(0,4))rows.push(`<div class="fleetrow" data-act="selset" data-arg="${s.id}"><span><b style="color:${FACS.ind.c}">■</b> Chieftain of ${esc(s.name)} <span class="pill">free</span></span><span class="small">${relWord(S.sets[s.id].rel)}</span></div>`);
+ if(!rows.length)return'';return`<div class="card"><h3>Lords of the North</h3>${rows.join('')}${S.flags.coalition&&rivalIds().filter(f=>rivalPlaces(f).length).length>1?'<div class="small" style="color:#9b2a1a">Your rivals are sworn together against you.</div>':''}<div class="row"><button class="sm alt" data-act="peoples">All peoples</button></div></div>`;}
 
 /* ================= TOWN PICTURES ================= */
 // A small painted scene for each place, drawn from what we know about it:
@@ -1499,14 +1532,14 @@ const ABIL={
  berserk:{n:'War cry',cd:30,d:'A howl to Odin: every enemy close by loses heart (farmers most of all), and the berserkers surge forward.'},
  frank:{n:'Charge',cd:25,d:''},
 };
-const MATCHUPS='Hirdmen hook and break shield walls and stand firm against berserkers · spearmen stop horsemen and charges · arrows cut down berserkers · berserkers terrify farmers and levies · Frankish horse rides down archers and farmers.';
+const MATCHUPS='Hirdmen hook and break shield walls, stand firm against berserkers and shrug off arrows, but heavy horse rides them down · spearmen stop horsemen and charges · arrows cut down berserkers · berserkers terrify farmers and levies · Frankish horse rides down archers and farmers.';
 function counterMult(a,e){const A=a.type,E=e.type;let m=1;
  if(A==='hird'&&e.wall)m*=1.35;if(A==='hird'&&E==='berserk')m*=1.25;if(A==='berserk'&&['hird','guard'].includes(E))m*=.85;
  if(A==='berserk'&&['levy','bondi','archer','bow'].includes(E))m*=1.35;
  if(SPEARS.includes(A)&&E==='frank')m*=1.5;
- if(A==='frank'&&['archer','bow','levy','bondi'].includes(E)&&!(e.brace>0))m*=1.4;
+ if(A==='frank'&&['archer','bow','levy','bondi'].includes(E)&&!(e.brace>0))m*=1.4;if(A==='frank'&&E==='hird')m*=1.2;
  return m;}
-function rangedMult(e){return e.type==='berserk'?1.3:e.type==='frank'?.7:1;}
+function rangedMult(e){return e.type==='hird'?.75:e.type==='berserk'?1.3:e.type==='frank'?.7:1;}
 function ctrText(a,e){if(a.type==='hird'&&e.wall)return'Shields hooked!';if(a.type==='berserk')return'Terror!';if(SPEARS.includes(a.type)&&e.type==='frank')return'Spears hold!';if(a.type==='frank')return'Ridden down!';return'';}
 function ctrFx(e,t){if(B.auto||!t||e.ctrT>0)return;e.ctrT=3;B.fx.push({txt:t,x:e.x,y:e.y-sqR(e)-30,t:1.4,c:'#ffd36a'});}
 function useAbility(s){if(!s||s.gone||s.rout||(s.abCd||0)>0)return false;const A=ABIL[s.type];if(!A)return false;const U=UT[s.type];const eq=B.eq[s.side]||0;
@@ -1525,8 +1558,8 @@ ACT.babil=()=>{const s=selSq();if(!s)return;if(!useAbility(s)){bmsg(s.abCd>0?'No
 
 /* ---- terrain ---- */
 function makeTerrain(id){const s=SET[id];const T={hills:[],woods:[],river:null};const inl=SG[id]&&SG[id].inland>12;
- if(s.kind==='fort'||s.kind==='sacred'||(s.kind==='seat'&&rnd()<.5))T.hills.push({x:VC.x-10,y:VC.y,r:165,town:true});
- else if(rnd()<.6)T.hills.push({x:SHIPX+300+rnd()*230,y:110+rnd()*380,r:70+rnd()*30});
+ if(s.kind==='fort'||s.kind==='sacred'||(s.kind==='seat'&&rnd()<.5))T.hills.push({x:VC.x-10,y:VC.y,r:105,town:true});
+ else if(rnd()<.6){for(let k=0;k<30;k++){const h={x:SHIPX+180+rnd()*260,y:90+rnd()*420,r:60+rnd()*30};if(Math.hypot((h.x-VC.x)/215,(h.y-VC.y)/180)>1+h.r/150+.08){T.hills.push(h);break;}}}
  if(inl||rnd()<.3){const fords=[];const nf=rnd()<.5?1:2;for(let i=0;i<nf;i++)fords.push(110+rnd()*(BH-220));T.river={x:SHIPX+205+rnd()*70,fords,amp:12+rnd()*14,ph:rnd()*6};}
  const nw=inl?2+Math.floor(rnd()*2):Math.floor(rnd()*3);for(let i=0;i<nw;i++){for(let k=0;k<25;k++){const w={x:SHIPX+260+rnd()*(BW-SHIPX-300),y:60+rnd()*(BH-120),r:45+rnd()*35};if(Math.hypot((w.x-VC.x)/215,(w.y-VC.y)/180)<1.2+w.r/170)continue;if(Math.hypot(w.x-(VC.x-215),w.y-VC.y)<w.r+90||Math.hypot(w.x-(VC.x+215),w.y-VC.y)<w.r+90)continue;if(T.hills.some(h=>Math.hypot(h.x-w.x,h.y-w.y)<h.r+w.r))continue;if(T.river&&Math.abs(w.x-T.river.x)<w.r+30)continue;T.woods.push(w);break;}}
  const p=[];if(T.hills.some(h=>h.town))p.push(`${s.name} stands on a rise: its defenders fight from higher ground`);else if(T.hills.length)p.push('a hill commands the field');if(T.river)p.push(`a stream runs across the field, with ${T.river.fords.length===1?'one ford':'two fords'}`);if(T.woods.length)p.push(`${T.woods.length===1?'a wood':'woods'} where arrows cannot reach`);
@@ -1545,6 +1578,9 @@ function wallSteer(s,tx,ty){if(!B.wall)return{tx,ty};const ins=wallR(s.x,s.y)<1,
  const gx=(s.x+tx)/2<VC.x?-1:1;const out={x:VC.x+gx*WRX*1.16,y:VC.y},inn={x:VC.x+gx*WRX*.82,y:VC.y};const from=ins?inn:out,to=ins?out:inn;
  if(Math.hypot(s.x-from.x,s.y-from.y)>16&&!atGate(s.x,s.y))return{tx:from.x,ty:from.y};return{tx:to.x,ty:to.y};}
 function wallBlocks(x0,y0,x1,y1){if(!B.wall)return false;return(wallR(x0,y0)<1)!==(wallR(x1,y1)<1)&&!atGate(x0,y0)&&!atGate(x1,y1);}
+// push a squad standing on the palisade line (or in a stream) to the nearer legal side
+function unstick(s){if(B.wall&&!atGate(s.x,s.y)){const r=wallR(s.x,s.y);if(Math.abs(r-1)<.2){const a=Math.atan2((s.y-VC.y)/WRY,(s.x-VC.x)/WRX);const want=(s.tx!=null?wallR(s.tx,s.ty)<1:r<1)?.84:1.16;s.x=VC.x+Math.cos(a)*WRX*want;s.y=VC.y+Math.sin(a)*WRY*want;}}
+ if(B.ter&&B.ter.river&&terAt(s.x,s.y).water){const rx=rivX(s.y);s.x=rx+(s.x<rx?-28:28);}}
 const disengaging=s=>['move','fallback','ships'].includes(s.order)&&s.tx!=null;
 function turnToward(s,ang,rate){const f=s.face??ang;let d=((ang-f)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;s.face=f+clamp(d,-rate,rate);}
 function deployZone(){return B.ps==='A'?{x0:SHIPX+15,x1:B.ter&&B.ter.river?Math.min(SHIPX+250,B.ter.river.x-B.ter.river.amp-30):SHIPX+250,y0:40,y1:BH-40}:{x0:VC.x-290,x1:BW-30,y0:40,y1:BH-40};}
@@ -1555,6 +1591,7 @@ ACT.bform=k=>{if(!B||!B.deploy)return;const mine=B.sq.filter(s=>s.side===B.ps&&!
  else{mel.forEach((s,i)=>{const r=Math.ceil(i/2),sg=i%2?1:-1;s.x=front-dir*r*42;s.y=cy+sg*r*48;});}
  rng.forEach((s,i)=>{s.x=front-dir*(k==='line'?70:150);s.y=cy+(i-(rng.length-1)/2)*90;});for(const s of mine){const p=clampZone(s.x,s.y);s.x=p.x;s.y=p.y;s.tx=null;s.ty=null;s.face=B.ps==='A'?0:Math.PI;}renderBattleUI();};
 ACT.bgo=()=>{if(!B||!B.deploy)return;B.deploy=false;for(const s of B.sq)if(s.side===B.ps){s.tx=null;s.ty=null;s.order='hold';}bmsg(B.mode==='raid'?'Forward! Your warriors advance from the beach.':'The raiders come on! Hold the hall!');renderBattleUI();};
+function seaOnLeft(id){const g=SG[id];return g&&g.dock?g.dock.x<g.x:false;}
 function startRaid(f,id){const s=SET[id],st=S.sets[id];closeModal();
  const alert=S.t-(st.alert||-999)<15;let frac=alert?.85:SG[id].inland>12?.62:.45;if(s.kind==='fort')frac+=.1;frac=Math.min(.95,frac);
  const men=Math.max(4,Math.round(st.men));const present=Math.max(3,Math.round(men*frac));const tot=lootTotals(s,st);
@@ -1563,21 +1600,22 @@ function startRaid(f,id){const s=SET[id],st=S.sets[id];closeModal();
  const blds=makeBuildings([5,8,11][s.size-1],tot,s.kind==='sacred',s.kind==='market'||own(MKT,id));
  D.forEach((q,i)=>{const b=blds[i%blds.length];q.x=b.x+(rnd()-.5)*50;q.y=b.y+(rnd()-.5)*50+30;q.post={x:q.x,y:q.y};q.wall=q.type==='guard'||q.type==='frank';});
  const ter=makeTerrain(id);const hh=ter.hills.find(h=>!h.town&&Math.hypot(h.x-VC.x,h.y-VC.y)<330);if(hh)D.filter(q=>q.type==='archer').forEach((q,i)=>{q.x=hh.x+(i-.5)*30;q.y=hh.y;q.post={x:q.x,y:q.y};});
- initBattle({ter,mode:'raid',set:id,f,ps:'A',sq:[...A,...D],blds,pool:men-present,wall:wallOf(s),title:`The raid on ${s.name}`,eq:{A:armsBonus(),D:s.fac==='frank'?.2:s.size*.04},fac:st.own,totals:tot});}
+ initBattle({mirror:seaOnLeft(id),ter,mode:'raid',set:id,f,ps:'A',sq:[...A,...D],blds,pool:men-present,wall:wallOf(s),title:`The raid on ${s.name}`,eq:{A:armsBonus(),D:s.fac==='frank'?.2:s.size*.04},fac:st.own,totals:tot});}
 function startHomeDefense(a,auto){const s=SET[S.home];const tot={silver:S.res.silver*.6,food:S.res.food*.5,goods:{},captives:Math.round(S.pop*.12)};for(const g in S.store)if(S.store[g])tot.goods[g]=S.store[g]*.6;
  const docked=S.fleets.filter(f=>f.at===S.home);const pool={hird:S.hird,bow:S.bow,berserk:S.berserk,bondi:Math.round(S.pop*.22)};for(const f of docked)for(const k in pool)pool[k]+=f.men[k]||0;
  const tm=pool.hird+pool.bow+pool.berserk+pool.bondi;const size=Math.max(18,Math.ceil(tm/7));const D=[];for(const k of['berserk','hird','bow','bondi'])D.push(...splitSquads('D',k,pool[k],size,mkSquad));
  const blds=makeBuildings(4+S.bld.hall*2,tot,S.bld.hof>0,S.bld.market>0);D.forEach((q,i)=>{const b=blds[i%blds.length];q.x=b.x-40+(rnd()-.5)*40;q.y=b.y+(rnd()-.5)*40;q.post={x:q.x,y:q.y};});
  const as=Math.max(18,Math.ceil(a.men/7));const big=a.fac!=='sea'&&a.fac!=='ind';const g=Math.round(a.men*(big?.35:.45)),ar=Math.round(a.men*.15);const gt=a.fac==='frank'?'frank':'guard';
  const A=[...splitSquads('A',gt,g,as,mkSquad),...splitSquads('A','archer',ar,as,mkSquad),...splitSquads('A','levy',a.men-g-ar,as,mkSquad)];placeLine(A,SHIPX+60,420);
- initBattle({ter:makeTerrain(S.home),mode:'defend',set:S.home,raid:a,ps:'D',sq:[...A,...D],blds,pool:0,wall:S.bld.wall,title:`${raidName(a)} attacks ${s.name}`,eq:{A:big?.12:.05,D:armsBonus()},fac:a.fac,totals:tot,pool0:pool,docked},auto);}
+ initBattle({mirror:seaOnLeft(S.home),ter:makeTerrain(S.home),mode:'defend',set:S.home,raid:a,ps:'D',sq:[...A,...D],blds,pool:0,wall:S.bld.wall,title:`${raidName(a)} attacks ${s.name}`,eq:{A:big?.12:.05,D:armsBonus()},fac:a.fac,totals:tot,pool0:pool,docked},auto);}
 function initBattle(o,auto){B=Object.assign({t:0,nextWave:22,taken:{silver:0,food:0,goods:{},captives:0},fx:[],sel:null,speed:1,paused:false,auto:false,withdrawA:false,over:false,result:null,msg:'',msgT:0},o);
- B.chief=o.mode==='raid'?!!(o.f&&o.f.chief):true;B.totalA0=B.sq.filter(s=>s.side==='A').reduce((a,s)=>a+s.men,0);B.totalD0=B.sq.filter(s=>s.side==='D').reduce((a,s)=>a+s.men,0)+B.pool;
+ B.chief=o.mode==='raid'?!!(o.f&&o.f.chief):true;for(const q of B.sq)unstick(q);B.totalA0=B.sq.filter(s=>s.side==='A').reduce((a,s)=>a+s.men,0);B.totalD0=B.sq.filter(s=>s.side==='D').reduce((a,s)=>a+s.men,0)+B.pool;
  B.lead=o.mode==='raid'&&o.f?fleetLeader(o.f):null;B.atkM=(B.chief?1.08:1)*(has(B.lead,'fierce')?1.12:1);for(const s of B.sq)s.face=s.side==='A'?0:Math.PI;
  const pm=(o.mode==='raid'&&o.f?captainMorale(o.f):10)+[0,5,10][S.bld.hof]+(S.loyalty-50)/5;for(const s of B.sq)if(s.side===B.ps&&s.type!=='levy'){s.vet=vetLvl(s.type);s.base+=pm+s.vet*6;s.morale=s.base;}
  if(auto){B.auto=true;let n=0;while(!B.over&&n<2400){battleStep(.2);n++;}if(!B.over)endBattle(B.ps==='A'?'withdraw':'victory');return;}
  battleOn=true;setPaused(true);$('battle').classList.remove('hidden');B.sel=(B.sq.find(s=>s.side===B.ps)||{}).id;B.deploy=o.mode==='defend';resizeBattle();renderBattleUI();B.last=performance.now();
  bmsg((B.deploy?'Place your defenders (which gate you guard matters), then begin the fight. ':'Your warriors leap from the ships! ')+(B.ter?B.ter.txt:''));B.msgT=8;}
+if(window.ResizeObserver)new ResizeObserver(()=>{if(battleOn)resizeBattle();}).observe($('bwrap'));
 function resizeBattle(){const r=bcv.getBoundingClientRect();const d=window.devicePixelRatio||1;bcv.width=Math.max(10,r.width*d);bcv.height=Math.max(10,r.height*d);}
 function bmsg(m){B.msg=m;B.msgT=4;}
 const alive=s=>!s.gone;
@@ -1597,7 +1635,7 @@ function battleStep(dt){if(B.over)return;B.t+=dt;
  // move
  for(const s of sq){if(s.gone)continue;const U=UT[s.type];const tr=s.ter||{};let sp=U.spd*(s.wall?.42:1)*(s.charge>0?1.6:1)*(s.rout?1.25:1)*(tr.water?.35:tr.ford?.7:1)*(tr.wood?.72:1)*(tr.hill?.88:1);
   if(s.rout){s.routT=(s.routT||0)+dt;if(s.routT>3&&s.men>=3&&(s.side===B.ps||s.men>=s.max*.4)&&!nearestEnemy(s,160)){s.morale=Math.max(0,s.morale)+dt*12;if(s.morale>=s.base*.45){s.rout=false;s.routT=0;s.tgt=null;s.bld=null;s.tx=s.x;s.ty=s.y;s.order='hold';if(!B.auto&&s.side===B.ps)bmsg(`${UT[s.type].n} rally and form up again!`);continue;}}
-   const ex=s.side==='A'?SHIPX-20:BW+20;const rs=wallSteer(s,ex,s.y);moveTo(s,rs.tx,rs.ty,sp*dt);if((s.side==='A'&&s.x<SHIPX+12)||(s.side==='D'&&s.x>BW-40)){s.gone=true;s.fled=true;}continue;}
+   const ex=s.side==='A'?SHIPX-20:BW+20;const rs0=steer(s,ex,s.y);const rs=wallSteer(s,rs0.tx,rs0.ty);moveTo(s,rs.tx,rs.ty,sp*dt);if((s.side==='A'&&s.x<SHIPX+12)||(s.side==='D'&&s.x>BW-40)){s.gone=true;s.fled=true;}continue;}
   s.dis=!!(s.cont.length&&disengaging(s));if(s.dis)sp*=.6;if(s.brace>0)sp=0;if(s.cryT>0)sp*=1.35;
   if(s.cont.length&&!s.dis){const pr=(s.tgt&&s.cont.find(e=>e.id===s.tgt))||s.cont[0];turnToward(s,Math.atan2(pr.y-s.y,pr.x-s.x),dt*(s.wall?.6:2.5));continue;}let tx=s.tx,ty=s.ty;const t=s.tgt?sq.find(q=>q.id===s.tgt):null;if(t&&!t.gone){tx=t.x;ty=t.y;if(U.rng&&Math.hypot(t.x-s.x,t.y-s.y)<=U.rng*.9){tx=s.x;ty=s.y;}if(t.rout&&s.side===B.ps&&!B.auto&&(t.x>BW-90||t.x<SHIPX+40)){s.tgt=null;s.tx=s.x;s.ty=s.y;tx=s.x;ty=s.y;}}else if(s.tgt){s.tgt=null;s.tx=s.x;s.ty=s.y;tx=s.x;ty=s.y;}
   if(s.bld!=null){const b=B.blds[s.bld];if(b&&b.left>0){tx=b.x;ty=b.y+b.h/2+16;}else{s.bld=null;s.tx=s.x;s.ty=s.y;tx=s.x;ty=s.y;}}
@@ -1607,7 +1645,9 @@ function battleStep(dt){if(B.over)return;B.t+=dt;
  }
  // separation between friendly squads
  for(let i=0;i<sq.length;i++){const a=sq[i];if(a.gone)continue;for(let j=i+1;j<sq.length;j++){const b=sq[j];if(b.gone||a.side!==b.side)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,m=sqR(a)+sqR(b)-2;if(d<m){const p=(m-d)/2;a.x-=dx/d*p*.5;a.y-=dy/d*p*.5;b.x+=dx/d*p*.5;b.y+=dy/d*p*.5;}}if(!a.rout)a.x=clamp(a.x,SHIPX-6,BW-12);a.y=clamp(a.y,20,BH-20);}
- for(const s of sq){if(s.gone||s.px==null)continue;if(wallBlocks(s.px,s.py,s.x,s.y)){s.x=s.px;s.y=s.py;}}
+ for(const s of sq){if(s.gone||s.px==null)continue;let blocked=false;if(wallBlocks(s.px,s.py,s.x,s.y)){s.x=s.px;s.y=s.py;blocked=true;}
+  if(B.ter&&B.ter.river){const t=terAt(s.x,s.y);if(t.water){const t0=terAt(s.px,s.py);if(!t0.water){s.x=s.px;s.y=s.py;blocked=true;}else{s.x+=(s.x<rivX(s.y)?-1:1)*3;}}}
+  s.stuckT=blocked?(s.stuckT||0)+dt:0;if(s.stuckT>1.2){unstick(s);s.stuckT=0;}}
  // combat
  for(const s of sq){if(s.gone)continue;const U=UT[s.type];const eq=B.eq[s.side]||0;const mf=.5+.5*clamp(s.morale/s.base,0,1);
   if(s.cont.length&&!s.rout&&!s.dis){const mine=s.side===B.ps;const atk=U.atk*(1+eq)*mf*(s.charge>0?(mine&&has(B.lead,'bold')?1.95:1.7):1)*(s.wall?.75:1)*(mine?B.atkM*(1+.06*(s.vet||0)):1);const per=atk*s.men*.028/s.cont.length;
@@ -1704,7 +1744,7 @@ function raidReport(r){const s=SET[B.set],f=B.f,st=S.sets[B.set];const T={victor
  const after=()=>{if(r.captDied&&S.capts.includes(r.captDied))captDies(r.captDied,`fell in the fighting at ${s.name}`);if(r.chiefDied)rulerDies(`fell in the fighting at ${s.name}`);if(r.fleetLost&&fleetById(f.id)&&!fleetMen(f)){for(const sh of fleetShips(f))sh.loc='lost';S.ships=S.ships.filter(x=>x.loc!=='lost');S.fleets=S.fleets.filter(x=>x!==f);log(`With no crew left, the ships of ${f.name} are lost.`,'war');}};
  if(r.res==='victory'&&f.men.hird+f.men.berserk+f.men.bondi>0){const rem=B.blds.reduce((a,b)=>a+b.left,0)/B.blds.length;
   h+=`<h3>What now?</h3><button class="choice red" data-act="aft" data-arg="burn">Plunder it all and burn the rest<small>Strip every house (${Math.round(rem*100)}% still untouched). More silver and fear, and a deeper hatred.</small></button>
-  <button class="choice gold" data-act="aft" data-arg="hold" ${f.men.hird<5?'disabled':''}>Take ${esc(s.name)} as your own<small>Leave a garrison of hirdmen. It sends you food, silver and goods each autumn and counts toward your rank. ${f.men.hird<5?'You need at least 5 hirdmen in this fleet.':''}</small></button>
+  <button class="choice gold" data-act="aft" data-arg="hold" ${f.men.hird<minGar(B.set)?'disabled':''}>Take ${esc(s.name)} as your own<small>Leave a garrison of hirdmen. It sends you food, silver and goods each autumn and counts toward your rank. ${f.men.hird<minGar(B.set)?`You need at least ${minGar(B.set)} hirdmen in this fleet to hold a place this size.`:''}</small></button>
   <button class="choice" data-act="aft" data-arg="trib">Make them swear tribute<small>Their chief keeps his seat but pays you half the yield each year. No garrison needed.</small></button>
   <button class="choice alt" data-act="aft" data-arg="leave">Sail away<small>Leave them to bury their dead.</small></button>`;
   AFT={r,after};showModal(h);return;}
@@ -1715,7 +1755,7 @@ ACT.aft=a=>{const{after}=AFT;const s=SET[B.set],st=S.sets[B.set],f=B.f;const pre
  if(a==='hold'){showGarrisonPick();return;}
  if(a==='trib'){st.orig=prev;st.own='player';st.trib=true;st.men=Math.max(st.men,Math.round(baseMen(s)*.4));if(S.facs[prev])S.facs[prev].griev+=1;addRenown(6+s.size*6,`${s.name} swears tribute`);S.stats.tribs=(S.stats.tribs||0)+1;log(`${s.name} swears to pay you tribute.`,'good');if(String(prev).startsWith('rv'))rivalSeatCheck(prev,true);}
  closeModal();after();};
-function showGarrisonPick(){const f=B.f;const s=SET[B.set];const opts=[5,10,20,40].filter(n=>n<=f.men.hird);showModal(`<h2>Garrison for ${esc(s.name)}</h2><p>How many hirdmen stay behind? More men hold it better against counter-raids. You have ${f.men.hird} hirdmen in this fleet.</p><div class="row">${opts.map(n=>`<button class="big" data-act="garpick" data-arg="${n}">${n}</button>`).join('')}</div>`);}
+function showGarrisonPick(){const f=B.f;const s=SET[B.set];const opts=[5,10,15,20,40].filter(n=>n<=f.men.hird&&n>=minGar(B.set));showModal(`<h2>Garrison for ${esc(s.name)}</h2><p>How many hirdmen stay behind? More men hold it better against counter-raids. You have ${f.men.hird} hirdmen in this fleet.</p><div class="row">${opts.map(n=>`<button class="big" data-act="garpick" data-arg="${n}">${n}</button>`).join('')}</div>`);}
 ACT.garpick=a=>{const n=+a;const f=B.f,s=SET[B.set],st=S.sets[B.set];const prev=st.own;f.men.hird-=n;st.orig=prev;st.own='player';st.trib=false;st.gar=n;st.men=Math.round(baseMen(s)*.3);if(S.facs[prev])S.facs[prev].griev+=2;S.stats.conquests++;addRenown(12+s.size*10,`the taking of ${s.name}`);log(`${s.name} is yours. ${n} hirdmen stay as its garrison.`,'hist');closeModal();AFT.after();if(String(prev).startsWith('rv'))rivalSeatCheck(prev,true);};
 function defenseReport(r){const s=SET[B.set];const a=B.raid;let h=`<h2>${r.res==='victory'?'The raiders are beaten off!':'Your hall is sacked'}</h2><p class="story">${r.res==='victory'?`${esc(raidName(a))} leave their dead on your fields and row away.`:'Smoke rises from the thatch. The raiders carry off what they can and are gone with the tide.'}</p>
  <p>They carried off: ${r.stolen.silver} silver, ${r.stolen.food} food${r.stolen.captives?`, ${r.stolen.captives} of your people`:''}.</p><p>Your dead: ${esc(lossStr(r.lost))}. Raiders slain: about ${Math.round(r.killed)}.</p><div class="row"><button class="gold" data-act="close">Continue</button></div>`;
@@ -1747,8 +1787,8 @@ function battleKey(e){if(e.code==='Space'){e.preventDefault();ACT.bpause();retur
 bcv.addEventListener('mousedown',e=>{if(!B||!battleOn)return;e.preventDefault();const r=bcv.getBoundingClientRect();const P0=screenToField(e.clientX-r.left,e.clientY-r.top),P1=screenToField(e.clientX-r.left,e.clientY-r.top+9);const x=P0.x,y=P0.y;
  let hit=null,hd=1e9;for(const s of B.sq){if(s.gone)continue;const d=Math.min(Math.hypot(s.x-x,s.y-y),Math.hypot(s.x-P1.x,s.y-P1.y));if(d<sqR(s)+8&&d<hd){hd=d;hit=s;}}
  if(hit&&hit.side===B.ps&&e.button===0){B.sel=hit.id;renderBattleUI();return;}const s=selSq();if(!s)return;
- if(B.deploy){const p=clampZone(x,y);s.x=p.x;s.y=p.y;renderBattleUI();return;}B.auto=false;
- if(hit&&hit.side!==B.ps){s.tgt=hit.id;s.bld=null;s.order='attack';}
+ if(B.deploy){const p=clampZone(x,y);s.x=p.x;s.y=p.y;unstick(s);renderBattleUI();return;}B.auto=false;
+ if(hit&&hit.side!==B.ps){s.tgt=hit.id;s.bld=null;s.order='attack';s.tx=null;B.fx.push({txt:'⚔',x:hit.x,y:hit.y,t:1.4,c:'#ff6a4a'});}
  else{const bi=B.ps==='A'?B.blds.findIndex(b=>b.left>0&&Math.abs(b.x-x)<b.w/2+6&&Math.abs(b.y-y)<b.h/2+6):-1;if(bi>=0){s.bld=bi;s.tgt=null;s.order='loot';}else{s.tgt=null;s.bld=null;s.tx=x;s.ty=y;s.order='move';}}
  renderBattleUI();});
 bcv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -1767,27 +1807,29 @@ const ISO_C=Math.SQRT1_2,ISO_W=(BW+BH)*ISO_C,ISO_H=(BW+BH)*ISO_C*.5,ISO_TOP=44;
 // battle camera: zoom and pan like an RTS; the screen centre looks at field point (cx,cy)
 function bcam(){if(!B.cam)B.cam={z:1.45,cx:(SHIPX+VC.x)/2+30,cy:BH/2};return B.cam;}
 function isoFit(){const d=window.devicePixelRatio||1;const W=bcv.width/d,H=bcv.height/d;const base=Math.min(W/(ISO_W*.96),H/(ISO_H+ISO_TOP+8));const C=B?bcam():{z:1,cx:BW/2,cy:BH/2};const k=base*C.z;
- return{k,ox:W/2-((BW-C.cx)-C.cy)*ISO_C*k,oy:H/2-((BW-C.cx)+C.cy)*ISO_C*.5*k+ISO_TOP*k*.3,W,H,d};}
+ return{k,ox:W/2-MIR()*((BW-C.cx)-C.cy)*ISO_C*k,oy:H/2-((BW-C.cx)+C.cy)*ISO_C*.5*k+ISO_TOP*k*.3,W,H,d};}
 function clampBcam(){const C=bcam();C.z=clamp(C.z,1,3.2);C.cx=clamp(C.cx,SHIPX-40,BW-40);C.cy=clamp(C.cy,40,BH-40);}
 function battleZoomAt(sx,sy,f){const before=screenToField(sx,sy);const C=bcam();C.z*=f;clampBcam();const after=screenToField(sx,sy);C.cx+=before.x-after.x;C.cy+=before.y-after.y;clampBcam();}
-function battlePan(dx,dy){const F=isoFit();const X=dx/F.k/ISO_C,Y=dy/F.k/(ISO_C*.5);const C=bcam();C.cx+=(X+Y)/2;C.cy-=(Y-X)/2;clampBcam();}
+function battlePan(dx,dy){const F=isoFit();const X=MIR()*dx/F.k/ISO_C,Y=dy/F.k/(ISO_C*.5);const C=bcam();C.cx+=(X+Y)/2;C.cy-=(Y-X)/2;clampBcam();}
 bcv.addEventListener('wheel',e=>{if(!B||!battleOn)return;e.preventDefault();const r=bcv.getBoundingClientRect();const zoom=e.ctrlKey||e.deltaMode===1||(Math.abs(e.deltaY)>=50&&!e.deltaX);
  if(zoom){let dy=e.deltaMode===1?e.deltaY*33:e.deltaY;if(e.ctrlKey)dy*=3;battleZoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-clamp(dy,-240,240)*.0016));}else battlePan(-e.deltaX,-e.deltaY);},{passive:false});
 let bDrag=null;bcv.addEventListener('mousedown',e=>{if(e.button===1&&B&&battleOn){e.preventDefault();e.stopImmediatePropagation();bDrag={x:e.clientX,y:e.clientY};}},true);
 window.addEventListener('mousemove',e=>{if(!bDrag)return;if(!(e.buttons&4)){bDrag=null;return;}battlePan(e.clientX-bDrag.x,e.clientY-bDrag.y);bDrag={x:e.clientX,y:e.clientY};});
 window.addEventListener('mouseup',()=>{bDrag=null;});
 window.addEventListener('keydown',e=>{if(!battleOn||!B||modalOpen)return;const m={ArrowLeft:[40,0],ArrowRight:[-40,0],ArrowUp:[0,40],ArrowDown:[0,-40]}[e.key];if(m){e.preventDefault();battlePan(m[0],m[1]);}else if(e.key==='+'||e.key==='='){battleZoomAt(bcv.clientWidth/2,bcv.clientHeight/2,1.15);}else if(e.key==='-'){battleZoomAt(bcv.clientWidth/2,bcv.clientHeight/2,1/1.15);}});
-let ISO=null;
-function iso(x,y,h){const xp=BW-x;return{x:ISO.ox+(xp-y)*ISO_C*ISO.k,y:ISO.oy+((xp+y)*ISO_C*.5-(h||0))*ISO.k};}
-function screenToField(sx,sy){const F=isoFit();const X=(sx-F.ox)/F.k/ISO_C,Y=(sy-F.oy)/F.k/(ISO_C*.5);return{x:BW-(X+Y)/2,y:(Y-X)/2};}
+let ISO=null;const UNIT_SHORT={hird:'Hird',bondi:'Bondi',bow:'Bowmen',berserk:'Berserkers',levy:'Levy',guard:'Guards',archer:'Archers',frank:'Horse'};
+const MIR=()=>B&&B.mirror?-1:1;
+function iso(x,y,h){const xp=BW-x;return{x:ISO.ox+MIR()*(xp-y)*ISO_C*ISO.k,y:ISO.oy+((xp+y)*ISO_C*.5-(h||0))*ISO.k};}
+function screenToField(sx,sy){const F=isoFit();const X=MIR()*(sx-F.ox)/F.k/ISO_C,Y=(sy-F.oy)/F.k/(ISO_C*.5);return{x:BW-(X+Y)/2,y:(Y-X)/2};}
 function fieldScale(){const F=isoFit();return{k:F.k,ox:F.ox,oy:F.oy};}
-function groundTransform(){const{k,ox,oy,d}=ISO;bctx.setTransform(-d*k*ISO_C,-d*k*ISO_C*.5,-d*k*ISO_C,d*k*ISO_C*.5,d*(ox+BW*ISO_C*k),d*(oy+BW*ISO_C*.5*k));}
+function groundTransform(){const{k,ox,oy,d}=ISO;const m=MIR();bctx.setTransform(-m*d*k*ISO_C,-d*k*ISO_C*.5,-m*d*k*ISO_C,d*k*ISO_C*.5,d*(ox+m*BW*ISO_C*k),d*(oy+BW*ISO_C*.5*k));}
 function screenTransform(){bctx.setTransform(ISO.d,0,0,ISO.d,0,0);}
 
 /* ---- painted sprites (Gemini art, bundled in p5d-artdata.js) ---- */
 // Units, buildings and ships also get a mirrored copy; buildings get a burnt (darkened) copy.
-const ARTIMG={},ARTFLIP={},ARTBURNT={};
-(function(){if(typeof ART_SRC==='undefined')return;for(const k in ART_SRC){const im=new Image();im.onload=()=>{ARTIMG[k]=im;
+const ARTIMG={},ARTIMGC={},ARTFLIP={},ARTBURNT={},ARTBURNT2={};
+(function(){if(typeof ART_SRC==='undefined')return;for(const k in ART_SRC){if(/^(town|por|ev|hist|title)-/.test(k))continue;const im=new Image();im.onload=()=>{const cc=document.createElement('canvas');cc.width=im.width;cc.height=im.height;cc.getContext('2d').drawImage(im,0,0);ARTIMG[k]=cc;ARTIMGC[k]=cc;
+   if(k.startsWith('bld-')){const b2=document.createElement('canvas');b2.width=im.width;b2.height=im.height;const h2=b2.getContext('2d');h2.drawImage(im,0,0);h2.globalCompositeOperation='source-atop';h2.fillStyle='rgba(24,16,10,.74)';h2.fillRect(0,0,b2.width,b2.height);ARTBURNT2[k]=b2;}
   if(!k.startsWith('tree-')){const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.translate(im.width,0);g.scale(-1,1);g.drawImage(im,0,0);ARTFLIP[k]=c;
    if(k.startsWith('bld-')){const b=document.createElement('canvas');b.width=im.width;b.height=im.height;const h=b.getContext('2d');h.drawImage(c,0,0);h.globalCompositeOperation='source-atop';h.fillStyle='rgba(24,16,10,.74)';h.fillRect(0,0,b.width,b.height);ARTBURNT[k]=b;}}};im.src=ART_SRC[k];}})();
 // which way each painting faces (R = right); attack poses were painted separately
@@ -1795,9 +1837,9 @@ if(typeof ART_SRC!=='undefined'&&ART_SRC['title-main']){const t=$('title');t.sty
 const UNIT_FACES={hird:'R',bondi:'R',bow:'R',berserk:'R',levy:'L',guard:'L',archer:'R',frank:'R'},ATK_FACES={hird:'R',bondi:'R',berserk:'R',levy:'L',guard:'L',frank:'R'};
 function unitArt(type,left,atk){const k='unit-'+type+(atk?'-atk':'');if(!ARTIMG[k])return null;return left!==((atk?ATK_FACES:UNIT_FACES)[type]==='L')?ARTFLIP[k]:ARTIMG[k];}
 // the sprites' long axis runs lower-left to upper-right; on our beach-side camera houses run the other way, so use the mirror
-function drawBuildingArt(g,b){const k='bld-'+b.t;const im=ARTFLIP[k];if(!im)return false;const W=(b.w+b.h)*ISO_C*ISO.k*(b.t==='hall'?1.35:b.t==='stalls'?1.1:1.2),H=W*im.height/im.width;const p=iso(b.x,b.y,0);const x0=p.x-W/2,y0=p.y-H*.7;
- const burnt=1-b.left;const ruin=ARTFLIP[{hall:'ruin-hall',shrine:'ruin-hall',stalls:'ruin-stalls'}[b.t]||'ruin-house'];const ruinA=ruin?clamp((burnt-.6)/.32,0,1):0;
- if(ruinA<1){g.globalAlpha=1-ruinA;g.drawImage(im,x0,y0,W,H);if(burnt>.05&&ARTBURNT[k]){g.globalAlpha=(1-ruinA)*Math.min(1,burnt*1.25);g.drawImage(ARTBURNT[k],x0,y0,W,H);}g.globalAlpha=1;}
+function drawBuildingArt(g,b){const k='bld-'+b.t;const im=MIR()<0?ARTIMGC[k]:ARTFLIP[k];if(!im)return false;const W=(b.w+b.h)*ISO_C*ISO.k*(b.t==='hall'?1.35:b.t==='stalls'?1.1:1.2),H=W*im.height/im.width;const p=iso(b.x,b.y,0);const x0=p.x-W/2,y0=p.y-H*.7;
+ const burnt=1-b.left;const rk={hall:'ruin-hall',shrine:'ruin-hall',stalls:'ruin-stalls'}[b.t]||'ruin-house';const ruin=MIR()<0?ARTIMGC[rk]:ARTFLIP[rk];const ruinA=ruin?clamp((burnt-.6)/.32,0,1):0;
+ if(ruinA<1){g.globalAlpha=1-ruinA;g.drawImage(im,x0,y0,W,H);if(burnt>.05&&ARTBURNT[k]){g.globalAlpha=(1-ruinA)*Math.min(1,burnt*1.25);g.drawImage(MIR()<0?ARTBURNT2[k]:ARTBURNT[k],x0,y0,W,H);}g.globalAlpha=1;}
  if(ruinA>0){const RH=W*ruin.height/ruin.width;g.globalAlpha=ruinA;g.drawImage(ruin,x0,p.y-RH*.7,W,RH);g.globalAlpha=1;}
  const seed=(b.x*13+b.y*7)|0;
  if(burnt>.12&&b.left>.03){const n=Math.round(2+burnt*8);for(let j=0;j<n;j++){const fx=x0+W*(.22+.56*hash2(j,seed)),fy=y0+H*(.3+.32*hash2(j,seed+5))+ruinA*H*.18;drawFlame(g,fx,fy,(.65+.35*Math.sin(B.t*11+j*2.3))*(5+burnt*11)*ISO.k);}}
@@ -1805,7 +1847,7 @@ function drawBuildingArt(g,b){const k='bld-'+b.t;const im=ARTFLIP[k];if(!im)retu
  return true;}
 function drawFlame(g,x,y,h){const gr=g.createLinearGradient(x,y,x,y-h);gr.addColorStop(0,'rgba(255,196,70,.95)');gr.addColorStop(.45,'rgba(255,110,20,.85)');gr.addColorStop(1,'rgba(150,30,10,0)');g.fillStyle=gr;g.beginPath();g.moveTo(x-h*.28,y);g.quadraticCurveTo(x-h*.32,y-h*.55,x,y-h);g.quadraticCurveTo(x+h*.32,y-h*.55,x+h*.28,y);g.closePath();g.fill();}
 function drawTreeArt(g,t){const im=ARTIMG[t.pine?'tree-pine':'tree-birch'];if(!im)return false;const k=ISO.k,H=30*t.s*k,W=H*im.width/im.height;const p=iso(t.x,t.y,0);g.drawImage(im,p.x-W/2,p.y-H*.96,W,H);return true;}
-function drawShipArt(g,sh){const im=ARTFLIP['ship-longship'];if(!im)return false;const W=96*ISO.k,H=W*im.height/im.width;const p=iso(sh.x,sh.y,0);g.drawImage(im,p.x-W/2,p.y-H*.62,W,H);return true;}
+function drawShipArt(g,sh){const im=MIR()<0?ARTIMGC['ship-longship']:ARTFLIP['ship-longship'];if(!im)return false;const W=96*ISO.k,H=W*im.height/im.width;const p=iso(sh.x,sh.y,0);g.drawImage(im,p.x-W/2,p.y-H*.62,W,H);return true;}
 
 /* ---- standing soldier sprites (feet at the bottom centre, facing right) ---- */
 const STAND={};
@@ -1923,7 +1965,7 @@ function drawBattle(){if(!B)return;ISO=isoFit();const g=bctx;const k=ISO.k;scree
  for(const b of B.blds){g.fillStyle='rgba(0,0,0,.22)';g.fillRect(b.x-b.w/2+4,b.y-b.h*.47+5,b.w,b.h*.95);}
  if(B.fallen)for(const f of B.fallen){g.save();g.translate(f.x,f.y);g.rotate(f.a);g.fillStyle='rgba(110,20,14,.35)';g.beginPath();g.ellipse(1,1,4,2.4,0,0,6.28);g.fill();g.fillStyle=f.m?'#6a4a2a':'#3a3a4a';g.beginPath();g.ellipse(0,0,3.4,1.6,0,0,6.28);g.fill();g.fillStyle='#d8b898';g.beginPath();g.arc(3.4,0,1.2,0,6.28);g.fill();g.restore();}
  for(const s of B.sq){if(s.gone)continue;const mine=s.side===B.ps;g.fillStyle=mine?'rgba(240,198,74,.16)':'rgba(200,60,40,.15)';g.beginPath();g.arc(s.x,s.y,sqR(s)+1,0,6.28);g.fill();
-  if(s.id===B.sel){g.strokeStyle='#ffd36a';g.lineWidth=2.4;g.beginPath();g.arc(s.x,s.y,sqR(s)+5,0,6.28);g.stroke();}
+  if(s.id===B.sel){g.strokeStyle='#ffd36a';g.lineWidth=2.4;g.beginPath();g.arc(s.x,s.y,sqR(s)+5,0,6.28);g.stroke();const t=s.tgt&&B.sq.find(q=>q.id===s.tgt&&!q.gone);if(t){g.strokeStyle='rgba(230,60,40,.9)';g.lineWidth=3;g.setLineDash([7,5]);g.beginPath();g.arc(t.x,t.y,sqR(t)+7,0,6.28);g.stroke();g.setLineDash([]);}}
   if(mine&&s.id===B.sel&&(s.tx!=null)&&!s.tgt&&s.bld==null&&!s.cont.length&&Math.hypot(s.tx-s.x,s.ty-s.y)>8){g.strokeStyle='rgba(255,211,106,.7)';g.setLineDash([5,5]);g.lineWidth=2;g.beginPath();g.moveTo(s.x,s.y);g.lineTo(s.tx,s.ty);g.stroke();g.setLineDash([]);}}
  // upright things, far to near
  screenTransform();const items=[];
@@ -1933,7 +1975,7 @@ function drawBattle(){if(!B)return;ISO=isoFit();const g=bctx;const k=ISO.k;scree
  for(const st of sc.stakes)items.push({z:(BW-st.x)+st.y,f:()=>drawStake(g,st)});
  for(const b of B.blds)items.push({z:(BW-b.x)+b.y+b.h*.3,f:()=>{if(!drawBuildingArt(g,b))drawLonghouse(g,b);}});
  for(const s of B.sq){if(s.gone)continue;const mine=s.side===B.ps;const n=Math.max(1,Math.round(s.men));const cols=Math.ceil(Math.sqrt(n*1.6)),rows=Math.ceil(n/cols);const sp=6.6;const face=s.face??(s.side==='A'?0:Math.PI);const th=face+Math.PI/2,cs=Math.cos(th),sn=Math.sin(th);
-  const left=(Math.cos(face)+Math.sin(face))>0;const spr=standSprite(s.type,mine,left);const art=unitArt(s.type,left);const aH=s.type==='frank'?17:14.5,aW=art?aH*art.width/art.height:0;const hU=s.type==='frank'?15:12.5,wU=hU*spr.w/spr.h;const fight=s.cont&&s.cont.length&&!s.rout;
+  const left=((Math.cos(face)+Math.sin(face))>0)!==(MIR()<0);const spr=standSprite(s.type,mine,left);const art=unitArt(s.type,left);const aH=s.type==='frank'?17:14.5,aW=art?aH*art.width/art.height:0;const hU=s.type==='frank'?15:12.5,wU=hU*spr.w/spr.h;const fight=s.cont&&s.cont.length&&!s.rout;
   for(let i=0;i<n;i++){const c=i%cols,r=Math.floor(i/cols);const lx=(c-(cols-1)/2)*sp+(r%2)*1.2,ly=(r-(rows-1)/2)*sp;const x=s.x+lx*cs-ly*sn,y=s.y+lx*sn+ly*cs;let bob=0,lunge=0,useArt=art;const moving=s.px!=null&&Math.hypot(s.x-s.px,s.y-s.py)>.02;
    if(fight){const ph=((B.t*1.25+i*.37+s.id*.13)%1+1)%1;if(ph<.42){useArt=unitArt(s.type,left,true)||art;lunge=Math.sin(ph/.42*Math.PI)*2.4;}}
    else if(UT[s.type].rng&&s.shot>.8)lunge=-1;else if(moving||s.rout)bob=Math.abs(Math.sin(B.t*9+i*1.3))*.9;
@@ -1944,7 +1986,8 @@ function drawBattle(){if(!B)return;ISO=isoFit();const g=bctx;const k=ISO.k;scree
   const burnt=1-b.left;if(burnt>.15){const q=iso(b.x,b.y,30);g.fillStyle=`rgba(60,55,50,${burnt*.45})`;for(let i=0;i<3;i++){g.beginPath();g.arc(q.x-6*k+i*6*k+Math.sin(B.t*2+i)*3*k,q.y-i*10*k-(B.t*8%16)*k,(6+i*3)*k,0,6.28);g.fill();}}}
  for(const s of B.sq){if(s.gone)continue;const mine=s.side===B.ps;const p=iso(s.x,s.y,0);const top=p.y-(sqR(s)*.45+18)*k;
   g.fillStyle='rgba(0,0,0,.6)';g.fillRect(p.x-15*k,top-1*k,30*k,7.5*k);g.fillStyle=mine?'#e8c050':'#d0503a';g.fillRect(p.x-14*k,top,28*k*clamp(s.men/s.max,0,1),3.6*k);g.fillStyle='#7ab8e8';g.fillRect(p.x-14*k,top+4.4*k,28*k*clamp(s.morale/s.base,0,1),1.6*k);
-  if(mine){g.fillStyle='#fff';g.font=`bold ${Math.round(12*Math.max(.8,k))}px EB Garamond`;g.textAlign='center';g.textBaseline='bottom';g.lineWidth=3;g.strokeStyle='rgba(0,0,0,.7)';const lab=String(B.sq.filter(q=>q.side===B.ps).indexOf(s)+1)+(s.brace>0?' 🛡':'');g.strokeText(lab,p.x,top-1);g.fillText(lab,p.x,top-1);}}
+  if(!mine){g.font=`600 ${Math.round(11*Math.max(.8,k))}px EB Garamond`;g.textAlign='center';g.textBaseline='bottom';g.lineWidth=3;g.strokeStyle='rgba(0,0,0,.7)';g.strokeText(UNIT_SHORT[s.type],p.x,top-1);g.fillStyle='#ffb0a0';g.fillText(UNIT_SHORT[s.type],p.x,top-1);}
+  if(mine){g.fillStyle='#fff';g.font=`bold ${Math.round(12*Math.max(.8,k))}px EB Garamond`;g.textAlign='center';g.textBaseline='bottom';g.lineWidth=3;g.strokeStyle='rgba(0,0,0,.7)';const lab=String(B.sq.filter(q=>q.side===B.ps).indexOf(s)+1)+' '+UNIT_SHORT[s.type]+(s.brace>0?' 🛡':'');g.strokeText(lab,p.x,top-1);g.fillText(lab,p.x,top-1);}}
  if(T.hills)for(const h of T.hills){const p=iso(h.x,h.y-h.r*.2,0);terLabel(h.town?'Rise (higher ground)':'Hill (higher ground)',p.x,p.y);}
  if(T.river){const p=iso(rivX(40),40,0);terLabel('Stream: cross at the fords',p.x,p.y);for(const f of T.river.fords){const q=iso(rivX(f),f,0);terLabel('Ford',q.x,q.y-10*k);}}
  for(const w of(T.woods||[])){const p=iso(w.x,w.y,30);terLabel('Woods',p.x,p.y);}
@@ -1960,7 +2003,8 @@ const EVPIC=[[/^Saga I complete/,'ev-sagadone'],[/^Saga I: The Northlands/,'ev-s
  [/The holy island/,'hist-lindis'],[/King Godfred at the border/,'hist-godfred'],[/Reric destroyed/,'hist-reric'],[/Two hundred ships to Frisia/,'hist-frisia'],[/A ship goes into the earth/,'hist-oseberg'],[/Paris ransomed/,'hist-paris'],[/The Rus at Constantinople/,'hist-tsargrad'],[/The Varangians are called/,'hist-rurik'],[/!$/,'ev-rank']];
 function evPic(title){if(typeof ART_SRC==='undefined')return null;for(const[re,k]of EVPIC)if(re.test(title))return ART_SRC[k]||null;return null;}
 let softEv=false;
-function showEvent(title,story,choices,extra){if(softEv)return offerCard(title,story,choices);EVC=choices;const pic=evPic(title);showModal(`${pic?`<img class="evbanner" alt="" src="${pic}">`:''}<h2>${esc(title)}</h2>${story?`<p class="story">${esc(story)}</p>`:''}${extra||''}${choices.map((c,i)=>`<button class="choice ${c.cls||''}" data-act="evc" data-arg="${i}" ${c.dis?'disabled':''}>${esc(c.t)}${c.sub?`<small>${esc(c.sub)}</small>`:''}</button>`).join('')}`);}
+function showEvent(title,story,choices,extra,opts){if(softEv)return offerCard(title,story,choices);EVC=choices;const pic=evPic(title);showModal(`${opts&&opts.noX?'':'<button class="x evx" data-act="evx" title="Close">✕</button>'}${pic?`<img class="evbanner" alt="" src="${pic}">`:''}<h2>${esc(title)}</h2>${story?`<p class="story">${esc(story)}</p>`:''}${extra||''}${choices.map((c,i)=>`<button class="choice ${c.cls||''}" data-act="evc" data-arg="${i}" ${c.dis?'disabled':''}>${esc(c.t)}${c.sub?`<small>${esc(c.sub)}</small>`:''}</button>`).join('')}`);}
+ACT.evx=()=>{for(let i=EVC.length-1;i>=0;i--)if(!EVC[i].dis){ACT.evc(String(i));return;}closeModal();};
 ACT.evc=a=>{const c=EVC[+a];EVC=[];closeModal();if(c&&c.fn)c.fn();};
 const OK=[{t:'So be it'}];
 
@@ -1992,14 +2036,14 @@ function evHomeRaided(a){const s=SET[S.home];const pay=Math.round(a.men*2.2);
  {t:'Take command',sub:'Fight the battle yourself.',cls:'red',fn:()=>startHomeDefense(a,false)},
  {t:'Trust the shield-wall',sub:'Let the battle be fought without you directing it.',fn:()=>startHomeDefense(a,true)},
  {t:`Pay them to leave (${pay} silver)`,sub:'Shameful, but no blood is spilt.',dis:S.res.silver<pay,fn:()=>{S.res.silver-=pay;addRenown(-8,'paying off raiders');log(`You pay ${pay} silver and the raiders leave.`,'war');}}]);}
-function evEncounter(f,a){if(!fleetById(f.id))return;if(!S.ai.includes(a)){return;}
- if(a.kind==='trade'){showEvent('A merchant ship',`${f.name} closes on ${a.ships>1?a.ships+' knarrs':'a knarr'} of the ${FACS[a.fac].n}, low in the water with ${GOODS[a.good].n.toLowerCase()}. About ${a.men} men aboard.`,[
-  {t:'Board her',sub:'Take the cargo and the silver. Her people and the market she sails for will hate you.',cls:'red',fn:()=>{const r=seaFight(f,a);S.ai=S.ai.filter(x=>x!==a);if(r.win){const L=stowLoot(f,{silver:a.value,food:0,goods:{[a.good]:a.goods},captives:ri(0,a.men/2)});if(S.facs[a.fac])S.facs[a.fac].rel-=15;changeRel(a.to,-8);addRenown(3+L.silver/25,'taking a merchant ship');log(`${f.name} takes a merchant ship: ${lootStr(L)}. Lost ${r.dead} ${r.dead===1?'man':'men'}.`,'good');toast(`Prize taken: ${lootStr(L)}.`);}else{log(`The merchants fight you off! ${f.name} loses ${r.dead} men.`,'war');}sideDirty=true;}},
-  {t:'Hail her and let her pass',fn:()=>{}}]);return;}
+function evEncounter(f,a){if(!S.ai.includes(a)){toast('The ship slipped away before you could close with her.');log('The ship you were chasing slipped away into the haze.');return;}if(!fleetById(f.id)){delete a.held;return;}
+ if(a.kind==='trade'){showEvent('A merchant ship',`${f.name} closes on ${a.ships>1?a.ships+' knarrs':'a knarr'} of the ${FACS[a.fac].n}, low in the water with ${GOODS[a.good].n.toLowerCase()}. About ${a.men} men aboard${a.escort?', including an armed escort':''}. Their fighting strength is about ${Math.round((a.men-(a.escort||0))*.75+(a.escort||0)*1.05)}; yours is ${Math.round(fleetPower(f))}. If you go for her there is about a ${Math.round(escapeChance(f,a)*100)}% chance she outruns you.`,[
+  {t:'Board her',sub:'Take the cargo and the silver. Her people and the market she sails for will hate you.',cls:'red',fn:()=>{if(rnd()<escapeChance(f,a)){S.ai=S.ai.filter(x=>x!==a);log(`The merchant${a.ships>1?'s crowd':' crowds'} on sail and slip${a.ships>1?'':'s'} away from ${f.name} into the haze.`,'war');toast('They got away!');return;}const r=seaFight(f,a);if(r.win){S.ai=S.ai.filter(x=>x!==a);const L=stowLoot(f,{silver:a.value,food:0,goods:{[a.good]:a.goods},captives:ri(0,a.men/2)});if(S.facs[a.fac]){S.facs[a.fac].rel-=15;if(S.facs[a.fac].rel<-30)S.facs[a.fac].griev++;}changeRel(a.to,-8);addRenown(3+L.silver/25,'taking a merchant ship');log(`${f.name} takes a merchant ship: ${lootStr(L)}. Lost ${r.dead} ${r.dead===1?'man':'men'}.`,'good');toast(`Prize taken: ${lootStr(L)}.`);}else{delete a.held;a.men=Math.max(4,Math.round(a.men*r.eLeft));log(`The merchants fight you off! ${f.name} loses ${r.dead} men.`,'war');toast(`Beaten off! You lost ${r.dead} men.`);}sideDirty=true;}},
+  {t:'Hail her and let her pass',fn:()=>{delete a.held;}}]);return;}
  const P=Math.round(fleetPower(f));showEvent('War sails!',`${f.name} meets ${raidName(a)} at sea: ${a.ships} ships and about ${a.men} warriors, bound for ${SET[a.target].name}. Your strength: ${P}.`,[
   {t:'Lash the ships together and fight',sub:'A sea battle: ship against ship, until one side breaks.',cls:'red',fn:()=>{const r=seaFight(f,a);if(r.win){S.ai=S.ai.filter(x=>x!==a);if(a.kind==='war'&&S.facs[a.fac])S.facs[a.fac].rel=clamp(S.facs[a.fac].rel-12,-100,100);captGain(fleetLeader(f),'victory');addRenown(8+a.men/8,'victory at sea');S.stats.battleWins++;log(`Victory at sea! ${raidName(a)} is broken. You lost ${r.dead} ${r.dead===1?'man':'men'}.`,'good');toast('Victory at sea!');if(f.chief&&rnd()<.02)rulerDies('fell in the sea battle');}
-    else{a.men=Math.round(a.men*r.eLeft);log(`Your fleet is beaten at sea and pulls away, losing ${r.dead} men.`,'war');if(f.chief&&rnd()<.1)rulerDies('fell in the sea battle');}S.stats.battles++;sideDirty=true;if(f&&!fleetMen(f)){S.fleets=S.fleets.filter(x=>x!==f);}}},
-  {t:'Stand off',sub:'Let them pass. They will continue to their target.',fn:()=>{}}]);}
+    else{delete a.held;a.men=Math.round(a.men*r.eLeft);log(`Your fleet is beaten at sea and pulls away, losing ${r.dead} men.`,'war');if(f.chief&&rnd()<.1)rulerDies('fell in the sea battle');}S.stats.battles++;sideDirty=true;if(f&&!fleetMen(f)){S.fleets=S.fleets.filter(x=>x!==f);}}},
+  {t:'Stand off',sub:'Let them pass. They will continue to their target.',fn:()=>{delete a.held;}}]);}
 function randomEvent(){const d=doy(),ev=[];
  ev.push(()=>showEvent('A skald at your door','A wandering skald asks for a place by your fire. For a gold ring he will make a poem of your deeds that will be sung in every hall.',[{t:'Give him a ring (15 silver)',dis:S.res.silver<15,fn:()=>{S.res.silver-=15;addRenown(10,'a skald\'s praise-poem');}},{t:'Send him on his way'}]));
  if(S.renown>=50)ev.push(()=>{const n=Math.min(ri(3,8),hirdCap()-totalMen('hird'));if(n<=0)return;showEvent('Warriors seek your hall',`${n} young warriors, landless younger sons, have heard your name and come to offer their swords.`,[{t:'Take them in (gifts: '+n*4+' silver)',dis:S.res.silver<n*4,fn:()=>{S.res.silver-=n*4;S.hird+=n;log(`${n} warriors join your hird.`,'good');}},{t:'Turn them away'}]);});
@@ -2145,7 +2189,7 @@ function sanitizeSave(o){if(!o||typeof o!=='object')throw new Error('not a save'
  n.fleets=n.fleets.filter(f=>n.ships.some(s=>s.loc===f.id));let chief=false;for(const f of n.fleets){if(f.chief&&chief)f.chief=false;if(f.chief)chief=true;}
  n.ai=(Array.isArray(o.ai)?o.ai.slice(0,50):[]).map(a=>{if(!a||!['trade','raid','war'].includes(a.kind))return null;const fac=a.fac==='sea'?'sea':facId(a.fac,'ind');const r={id:int(a.id,1,1e9,1),kind:a.kind,fac,from:setId(a.from,null),to:setId(a.to,null),src:setId(a.src,null),target:setId(a.target,null),x:num(a.x,0,WKM,0),y:num(a.y,0,HKM,0),path:pathArr(a.path),ships:int(a.ships,1,200,1),men:int(a.men,1,5000,10),value:num(a.value,0,1e5,0),good:own(GOODS,a.good)?a.good:'fur',goods:int(a.goods,0,1e4,0),leader:str(a.leader,40,'Ivar'),met:bool(a.met)};
   if(r.kind==='trade'&&(!r.from||!r.to))return null;if(r.kind!=='trade'&&!r.target)return null;return r;}).filter(Boolean);
- n.sets={};for(const s of SETS){const q=(o.sets&&own(o.sets,s.id)&&o.sets[s.id])||{};n.sets[s.id]={own:facId(q.own,s.fac),men:num(q.men,0,1e5,baseMen(s)),wealth:num(q.wealth,0,1,1),rel:num(q.rel,-100,100,0),known:bool(q.known),rumor:bool(q.rumor),raided:num(q.raided,-1e5,1e6,-9999),trib:bool(q.trib),gar:int(q.gar,0,1e4,0),orig:facId(q.orig,s.fac),alert:num(q.alert,-1e5,1e6,-999),stew:int(q.stew,0,1e9,0),fief:q.fief?1:0,spec:(Array.isArray(q.spec)?q.spec:[]).filter(k=>own(SPEC,k)).filter((k,i,a)=>a.indexOf(k)===i).slice(0,s.size),seen:q.seen&&typeof q.seen==='object'?{t:num(q.seen.t,0,1e6,0),men:num(q.seen.men,0,1e5,0),wealth:num(q.seen.wealth,0,1,1),own:facId(q.seen.own,s.fac)}:null};}
+ n.sets={};for(const s of SETS){const q=(o.sets&&own(o.sets,s.id)&&o.sets[s.id])||{};n.sets[s.id]={own:facId(q.own,s.fac),men:num(q.men,0,1e5,baseMen(s)),wealth:num(q.wealth,0,1,1),rel:num(q.rel,-100,100,0),known:bool(q.known),rumor:bool(q.rumor),raided:num(q.raided,-1e5,1e6,-9999),trib:bool(q.trib),gar:int(q.gar,0,1e4,0),orig:facId(q.orig,s.fac),alert:num(q.alert,-1e5,1e6,-999),stew:int(q.stew,0,1e9,0),fief:q.fief?1:0,spec:(Array.isArray(q.spec)?q.spec:[]).filter(k=>own(SPEC,k)).filter((k,i,a)=>a.indexOf(k)===i).slice(0,s.size),pal:int(q.pal,0,2,0),seen:q.seen&&typeof q.seen==='object'?{t:num(q.seen.t,0,1e6,0),men:num(q.seen.men,0,1e5,0),wealth:num(q.seen.wealth,0,1,1),own:facId(q.seen.own,s.fac)}:null};}
  n.sets[n.home].own='player';n.sets[n.home].known=true;
  n.facs={};for(const f in FACS){if(f==='player'||f==='ind')continue;const q=(o.facs&&own(o.facs,f)&&o.facs[f])||{};n.facs[f]={rel:num(q.rel,-100,100,INIT_REL[f]||0),griev:int(q.griev,0,50,0),ally:bool(q.ally)};}
  n.mk={};if(o.mk&&typeof o.mk==='object')for(const id of Object.keys(o.mk)){if(!own(SET,id))continue;const m={};for(const g of Object.keys(GOODS))if(o.mk[id]&&own(o.mk[id],g))m[g]=num(o.mk[id][g],-1,2,0);n.mk[id]=m;}
