@@ -836,7 +836,7 @@ function dayTick(){
  if(!season)for(const f of S.fleets){if(!f.path||!f.path.length)continue;const gale=has(fleetLeader(f),'seafarer')?.012:.025;for(const sh of fleetShips(f)){if(rnd()<gale){sh.hp-=ri(20,55);if(sh.hp<=0){shipLost(f,sh,'foundered in a winter gale');}else log(`A winter gale batters the ${sh.name}.`,'war');}}}
  // repairs
  for(const sh of S.ships){if(sh.hp<100){const f=sh.loc==='home'?null:fleetById(sh.loc);if(sh.loc==='home'||(f&&(f.at===S.home||(f.at&&S.sets[f.at].own==='player'&&hasSpec(f.at,'sheds')))))sh.hp=Math.min(100,sh.hp+3);}}
- if(SAGA_N===2)riverDaily();missionDaily();if(d===DOY.harvest)harvest();
+ if(SAGA_N===2)riverDaily();missionDaily();siegeDaily();if(d===DOY.harvest)harvest();
  if(d===DOY.midsummer)queueEvent(evThing);
  if(d===DOY.winterNights)queueEvent(evWinterNights);
  if(d===DOY.yule)queueEvent(evYule);
@@ -857,9 +857,9 @@ function harvest(){const B=S.bld;const base=[0,900,1600,2400][B.farm],need=[0,60
   for(const g of s.prod){if(GOODS[g].food)continue;const q=Math.round(s.size*(st.trib?(SAGA_N===2?0:1):2));if(g==='iron')S.res.iron+=q;else if(g==='swords')S.swords+=q;else S.store[g]=(S.store[g]||0)+q;}}
  if(hf){S.res.food+=hf;S.res.silver+=hs;S.res.timber+=ht;msg+=` Your holdings send ${Math.round(hf)} food, ${Math.round(hs)} silver and goods.`;}
  log(msg,'good');toast(msg);}
-function monthly(){const d=doy();if(d>=80&&d<290){aiRaidCheck();rivalWarCheck();}captMonthly();for(const f in S.facs){const st=S.facs[f];if(st.rel<0&&!st.griev)st.rel+=1;else if(st.rel>0&&!st.ally)st.rel-=.5;}
+function monthly(){const d=doy();feudMonthly();if(d>=80&&d<290){aiRaidCheck();rivalWarCheck();}captMonthly();for(const f in S.facs){const st=S.facs[f];if(st.rel<0&&!st.griev)st.rel+=1;else if(st.rel>0&&!st.ally)st.rel-=.5;}
  for(const id in S.sets){const st=S.sets[id];if(st.own==='ind'&&st.rel<0)st.rel+=1;}autosave();}
-function newYear(){
+function newYear(){faithYearly();
  // settlements recover
  for(const s of SETS){const st=S.sets[s.id];if(st.own==='player')continue;st.men+=Math.round((baseMen(s)*(String(st.own).startsWith('rv')?1.5:1)-st.men)*.35);st.wealth=Math.min(1,st.wealth+.3);}
  for(const f in S.facs)if(S.facs[f].griev>0&&rnd()<.4)S.facs[f].griev--;
@@ -949,10 +949,10 @@ function raidArrive(a){const id=a.target;const st=S.sets[id];if(st.own!=='player
 function encounter(f,a){if(f.mission){a.held=true;missionEncounter(f,a);return;}a.held=true;setPaused(true);SEL={t:'fleet',id:f.id};queueEvent(()=>evEncounter(f,a));}
 // chance a merchant gets away when you try to board: more ships and escorts help it; a seafarer captain, fast ships and more hulls of yours cut it off
 function escapeChance(f,a){return clamp(.28+.08*(a.ships-1)+(a.escort?.08:0)-(has(fleetLeader(f),'seafarer')?.12:0)-(fleetSpeed(f)>=125?.08:0)-.05*Math.max(0,fleetShips(f).length-1)-(isSailSeason(doy())?0:.05),.08,.6);}
-function seaFight(f,a){const P0=fleetPower(f),E0=a.kind==='trade'?(a.men-(a.escort||0))*.75+(a.escort||0)*1.05:a.men*(a.fac==='frank'?1.2:.95);let P=P0,E=E0;const chief=f.chief?1.1:1;
+function seaFight(f,a){const P0=fleetPower(f),E0=a.kind==='trade'?(a.men-(a.escort||0))*.75+(a.escort||0)*1.05:a.men*(a.fac==='frank'?1.2:.95);let P=P0,E=E0;const chief=(f.chief?1.1:1)*(hasP(leadOf(f),'seaking')?1.15:1);
  for(let r=0;r<12;r++){const lp=E*(.1+rnd()*.06),le=P*chief*(.1+rnd()*.06);P-=lp;E-=le;if(E<E0*.4||P<P0*.4)break;}
  const win=E/E0<P/P0;const lossFrac=clamp(1-P/P0,0,.95);const lost={};for(const k of['hird','bondi','bow','berserk']){const l=Math.round((f.men[k]||0)*lossFrac*.75);f.men[k]-=l;lost[k]=l;}
- const dead=Object.values(lost).reduce((x,y)=>x+y,0);return{win,dead,eLeft:E/E0};}
+ const dead=Object.values(lost).reduce((x,y)=>x+y,0);if(win&&!a.land)deed(leadOf(f),'sea');return{win,dead,eLeft:E/E0};}
 
 /* ================= UI CORE ================= */
 const ACT={};
@@ -1047,7 +1047,7 @@ function selCard(){if(SEL&&SEL.t==='set'&&!SEL_INLINE)return'';if(!SEL)return`<d
   h+=`<p class="small"><i>${esc(s.note)}</i></p>${isHome?'':sailBtns(s.id)}</div>`;return h;}
  if(SEL.t==='fleet'){const f=fleetById(SEL.id);if(!f)return'';const sh=fleetShips(f);
   return`<div class="card"><h3>⛵ ${esc(f.name)}</h3><div class="small">${f.chief?'★ '+esc(rulerName(S.ruler))+' sails with this fleet. ':fleetLeader(f)?'Led by '+esc(captName(fleetLeader(f)))+' ('+fleetLeader(f).traits.map(t=>TRAITS[t].n).join(', ')+'). ':'No captain: −10 morale. '}${f.at?'At '+esc(SET[f.at].name):f.path&&f.path.length?(f.dest&&f.dest.set?'Bound for '+esc(SET[f.dest.set].name)+` · ${Math.max(1,Math.round(pathLen(f.path,f)/fleetSpeed(f)))} days`:'At sea'):'Lying at anchor'}</div>
-  ${missionLine(f)}<h4>Ships</h4><div class="small">${sh.map(x=>`${esc(x.name)} (${SHIPS[x.type].n}${x.hp<100?', '+Math.round(x.hp)+'%':''})`).join(', ')}</div>
+  ${missionLine(f)}${f.siege?`<div class="small" style="margin:4px 0;color:#e08a60"><b>Besieging ${esc(SET[f.siege.id].name)}</b>, day ${Math.floor(S.t-f.siege.start)} <button class="sm" data-act="siegeui" data-arg="${f.id}">Siege camp</button></div>`:''}<h4>Ships</h4><div class="small">${sh.map(x=>`${esc(x.name)} (${SHIPS[x.type].n}${x.hp<100?', '+Math.round(x.hp)+'%':''})`).join(', ')}</div>
   <h4>Crew ${fleetMen(f)}/${fleetSeats(f)}</h4><div class="small">${['hird','berserk','bow','bondi'].filter(k=>f.men[k]).map(k=>f.men[k]+' '+UT[k].n.toLowerCase()).join(', ')||'no crew'}</div>
   <h4>Hold ${cargoUsed(f)}/${fleetCargoCap(f)}</h4><div class="small">${f.silver?Math.round(f.silver)+' silver; ':''}${Object.keys(f.cargo).filter(g=>f.cargo[g]).map(g=>f.cargo[g]+' '+GOODS[g].n.toLowerCase()).join(', ')||'empty'}${f.captives?'; '+f.captives+' captives':''}</div>
   <p class="small muted">Right-click a place on the map to sail there.</p>
@@ -1069,7 +1069,7 @@ let hallTab='bld';
 ACT.hall=a=>{if(a)hallTab=a;showModal(hallHTML());};
 ACT.htab=a=>{hallTab=a;$('mbox').innerHTML=hallHTML();};
 function rerenderHall(){if(modalOpen&&$('hallbox'))$('mbox').innerHTML=hallHTML();sideDirty=true;}
-function hallHTML(){const tabs=[['bld','Buildings'],['war','Warband'],['ships','Shipyard'],['store','Storehouse'],['kin','Kin'],['hold','Holdings']];if(SAGA_N===2)tabs.push(['trib','Tribute round']);
+function hallHTML(){const tabs=[['bld','Buildings'],['war','Warband'],['ships','Shipyard'],['store','Storehouse'],['kin','Kin'],['hold','Holdings']];if(SAGA_N===2)tabs.push(['trib','Tribute round']);tabs.push(['gods','Gods'],['feud','Feuds'+((S.feuds||[]).length?' ('+S.feuds.length+')':'')]);
  let h=`<div id="hallbox"><button class="x" data-act="close">✕</button><h2>The hall at ${esc(SET[S.home].name)}</h2><div class="small">${Math.round(S.pop)}/${popCap()} free folk · ${S.thralls} thralls · food ${Math.round(S.res.food)} · silver ${Math.round(S.res.silver)} · timber ${Math.round(S.res.timber)} · iron ${Math.round(S.res.iron)}</div><div class="tabs">${tabs.map(([k,n])=>`<button class="${hallTab===k?'on':''}" data-act="htab" data-arg="${k}">${n}</button>`).join('')}</div>`;
  if(hallTab==='bld'){h+=S.building?`<p class="story">Builders are at work on the ${esc(BLD[S.building.k].n)}: ${S.building.left} days left.</p>`:'<p class="small">One building project at a time. Timber comes from your woodlot; silver from trade, tribute and plunder.</p>';
   h+=`<div class="grid3">${BLD_ORDER.map(k=>{const B=BLD[k],l=S.bld[k],nx=l<B.max?B.cost[l+1]:null;const rk=nx&&nx.rank&&rank()<nx.rank;return`<div class="bld"><h4>${esc(B.n)} <span class="lv">level ${l}/${B.max}</span></h4><div class="small">${esc(B.eff(l))}</div>${nx?`<div class="small" style="margin-top:3px">Next: ${esc(B.eff(l+1))}<br><b>${esc(costStr(nx))}</b>${rk?`<br><i>needs rank ${RANKS[nx.rank].n}</i>`:''}</div><button class="sm" data-act="build" data-arg="${k}" ${S.building||!canAfford(nx)||rk?'disabled':''}>${l?'Improve':'Build'}</button>`:'<div class="small"><i>Fully built</i></div>'}</div>`;}).join('')}</div>`;}
@@ -1084,6 +1084,7 @@ function hallHTML(){const tabs=[['bld','Buildings'],['war','Warband'],['ships','
  if(hallTab==='store'){const g=Object.keys(S.store).filter(k=>S.store[k]>0);h+=`<p class="small">Goods brought home or sent by your holdings. Load them onto a fleet to sell at a far market. Grain, fish, iron and swords go straight to use when unloaded.</p>${g.length?`<table class="t"><tr><th>Goods</th><th>In store</th><th>Use at home</th></tr>${g.map(k=>`<tr><td>${GOODS[k].n}</td><td>${S.store[k]}</td><td>${storeUse(k)}</td></tr>`).join('')}</table>`:'<p><i>The storehouse is empty.</i></p>'}
   <h3>Thralls</h3><p class="small">${S.thralls} unfree workers labour in your fields (each counts a little more than a free worker at harvest). Freeing thralls was a pious and honoured act.</p><button data-act="freethralls" ${S.thralls<5?'disabled':''}>Free 5 thralls (+3 renown; they join your free folk)</button>
   ${S.bld.market?`<h3>Your trading place</h3><p class="small">Merchants who stop at your beach sell a few staples.</p><table class="t">${['grain','iron','salt','soap','fur','timber'].map(k=>`<tr><td>${GOODS[k].n}</td><td>${homePrice(k).toFixed(1)} silver</td><td><button class="sm" data-act="homebuy" data-arg="${k}:10" ${S.res.silver<homePrice(k)*10?'disabled':''}>Buy 10</button></td></tr>`).join('')}</table><p class="small">Passing traders also buy your surplus grain and anything in your storehouse (the Sell buttons above), though for less than a far market pays.</p><button data-act="homesell" ${S.res.food<700?'disabled':''}>Sell 400 food (${Math.round(homeSellGrain()*20)} silver)</button>`:''}`;}
+ if(hallTab==='gods')h+=godsHTML();if(hallTab==='feud')h+=`<p class="small">Blood feuds pass from father to son. Kill a man's kin and his family owes you blood; lose your own and your hird expects vengeance.</p>`+feudHTML();
  if(hallTab==='kin'){const R=S.ruler;const heir=heirOf();h+=`<div class="kinrow">${pimg(portraitOf('ruler',R),'big')}${S.spouse?pimg(portraitOf('spouse',S.spouse),'big'):''}</div><h3>${esc(rulerName(R))}</h3><p>${RANKS[rank()].n} of ${esc(SET[S.home].name)}, ${ageOf(R)} winters old. Generation ${S.generation} of ${esc(S.kin)}.</p>
   <p>${S.spouse?`Married to <b>${esc(S.spouse.name)}</b>${S.spouse.from?' of the '+esc(FACS[S.spouse.from]?FACS[S.spouse.from].n:S.spouse.from):''}.`:'Unmarried. A marriage brings heirs and allies.'+marryListHTML()}</p>
   ${S.kids.length?`<table class="t"><tr><th>Children</th><th>Age</th></tr>${S.kids.map(k=>`<tr><td>${esc(k.name)} (${k.sex==='m'?'son':'daughter'})</td><td>${year()-k.born}</td></tr>`).join('')}</table>`:'<p class="small">No children yet.</p>'}
@@ -1171,7 +1172,7 @@ function openArrival(f,id){const s=SET[id],st=S.sets[id];st.known=true;const r=r
  h+=`<button class="choice" data-act="gift" data-arg="${f.id}:${id}" ${S.res.silver+f.silver<20?'disabled':''}>Offer gifts (20 silver)<small>Feast with them and give gifts: better relations.</small></button>`;
  if(s.kind==='market'||s.kind==='seat')h+=`<button class="choice" data-act="hire" data-arg="${f.id}:${id}" ${S.res.silver+f.silver<12||fleetMen(f)>=fleetSeats(f)?'disabled':''}>Hire landless warriors (12 silver each)<small>Young men without land look for a lord with a ship. They join this fleet as hirdmen if your hall has room.</small></button>`;
  if(!S.spouse&&marrySeat(id)){const why=marryBlock(id);h+=`<button class="choice" data-act="marry" data-arg="${f.id}:${id}" ${why?'disabled':''}>Seek a marriage with ${esc(st.own==='ind'?'the chieftain of '+s.name:facRuler(st.own))}'s kin<small>${why?esc(why):'An alliance by marriage: heirs, and a friend who will not raid you.'}</small></button>`;}
- h+=sagaArrivalBtns(f,id);h+=`<button class="choice alt" data-act="close">Stay aboard<small>Stay at anchor here.</small></button>`;showModal(h);}
+ h+=siegeBtn(f,id)+sagaArrivalBtns(f,id);h+=`<button class="choice alt" data-act="close">Stay aboard<small>Stay at anchor here.</small></button>`;showModal(h);}
 function arrivalFlavor(s,st,r){if(S.t-st.raided<200)return'Burnt thatch and fresh graves. They remember you, and they watch your sails with hatred.';if(r<-50)return'Horns sound along the shore. Armed men gather on the beach before your keels touch sand.';if(s.kind==='market')return'Dozens of ships are drawn up on the strand. Smoke rises from the workshops; merchants weigh silver on folding scales.';if(s.kind==='sacred')return'Above the bay stands a hall of the gods, its gables carved with beasts. Offerings hang from the trees nearby.';if(s.kind==='fort')return'A ring of earth and timber crowns the hill. Watchers on the wall follow your ships.';if(s.kind==='seat')return'A great hall stands among the farms, smoke curling from its roof-hole. The chieftain\'s men watch you land.';return'A cluster of farms by the shore: longhouses, byres and fishing boats pulled up on the shingle.';}
 ACT.gar=a=>{const[fid,id,n]=a.split(':');const f=fleetById(+fid),st=S.sets[id];const k=+n;if(k>0){const m=Math.min(k,f.men.hird);f.men.hird-=m;st.gar+=m;}else{const m=Math.min(-k,st.gar-(st.trib?0:minGar(id)),fleetSeats(f)-fleetMen(f));if(m<=0){toast(fleetSeats(f)-fleetMen(f)<=0?`There is no room aboard ${f.name} for more men.`:`At least ${minGar(id)} hirdmen must stay to hold ${SET[id].name}. Make it a tributary if you want them all back.`);openArrival(f,id);return;}st.gar-=m;f.men.hird+=m;}openArrival(f,id);};
 ACT.gift=a=>{const[fid,id]=a.split(':');const f=fleetById(+fid);if(purse(f)<20){toast('You need 20 silver for a feast.');return;}const fromFleet=f&&f.silver>=20;spend(f,20);changeRel(id,10);const r=relOf(id);log(`You feast with the folk of ${SET[id].name} and give gifts. Their mood: ${relWord(r)} (${Math.round(r)}).`,'good');toast(`Feast at ${SET[id].name}: −20 silver${fromFleet?' (from the fleet\'s purse)':''}. Their mood is now ${relWord(r)} (${Math.round(r)}).`);openArrival(f,id);};
@@ -1179,9 +1180,9 @@ function spend(f,n){const a=Math.min(f?f.silver:0,n);if(f)f.silver-=a;S.res.silv
 const purse=f=>S.res.silver+(f?f.silver:0);
 ACT.hire=a=>{const[fid,id]=a.split(':');const f=fleetById(+fid);const n=Math.min(10,fleetSeats(f)-fleetMen(f),hirdCap()-totalMen('hird'),Math.floor(purse(f)/12),Math.max(0,Math.round(S.renown/15)+3));if(n<=0){toast(hirdCap()<=totalMen('hird')?'Your hall cannot keep more hirdmen.':'No one here will follow you yet; your name is not known well enough.');return;}spend(f,n*12);f.men.hird+=n;log(`${n} landless warriors at ${SET[id].name} swear themselves to you.`,'good');openArrival(f,id);};
 ACT.marry=a=>{const[fid,id]=a.split(':');const st=S.sets[id];const fac=st.own;if(S.spouse||!marrySeat(id)||marryBlock(id))return;if(fac==='ind'){const m=S.ruler.sex==='m';S.spouse={name:pick(m?NAMES_F:NAMES_M),from:''};st.rel=Math.min(100,st.rel+40);addRenown(10,`a marriage with the chieftain's kin at ${SET[id].name}`);log(`${rulerName(S.ruler)} marries ${S.spouse.name}, kin of the chieftain of ${SET[id].name}.`,'hist');closeModal();return;}if(!S.facs[fac])return;const m=S.ruler.sex==='m';S.spouse={name:pick(m?NAMES_F:NAMES_M),from:fac};S.facs[fac].rel=Math.min(100,S.facs[fac].rel+40);S.facs[fac].ally=true;addRenown(25,`a marriage alliance with ${facRuler(fac)}`);log(`${rulerName(S.ruler)} marries ${S.spouse.name}, kin of ${facRuler(fac)}. The ${FACS[fac].n} are now your allies.`,'hist');closeModal();};
-ACT.demand=a=>{const[fid,id]=a.split(':');const f=fleetById(+fid);const s=SET[id],st=S.sets[id];const ratio=fleetPower(f)*(1+S.renown/700)*(f.chief?1.1:1)/Math.max(5,setDefense(id));const bigSeat=st.own!=='ind'&&FACS[st.own].seat===id;
+ACT.demand=a=>{const[fid,id]=a.split(':');const f=fleetById(+fid);const s=SET[id],st=S.sets[id];const ratio=fleetPower(f)*(1+S.renown/700)*(f.chief?1.1:1)*(hasP(leadOf(f),'landtaker')?1.2:1)/Math.max(5,setDefense(id));const bigSeat=st.own!=='ind'&&FACS[st.own].seat===id;
  let h=`<h2>${esc(s.name)} answers</h2>`;
- if(ratio>=2.3&&!bigSeat&&!(st.own!=='ind'&&FACS[st.own].big&&s.size>=2)){st.orig=st.own;st.own='player';st.trib=true;st.men=Math.round(st.men*.8);if(S.facs[st.orig])S.facs[st.orig].rel-=20,S.facs[st.orig].griev+=1;addRenown(10+s.size*5,`${s.name} submits to you`);S.stats.tribs=(S.stats.tribs||0)+1;h+=`<p class="story">The elders look long at your ships and your warriors. Then they bring out the silver and swear to pay you tribute each autumn.</p><p><b>${esc(s.name)} is now your tributary.</b></p>`;log(`${s.name} submits and becomes your tributary.`,'good');}
+ if(ratio>=2.3&&!bigSeat&&!(st.own!=='ind'&&FACS[st.own].big&&s.size>=2)){st.orig=st.own;st.own='player';st.trib=true;st.men=Math.round(st.men*.8);if(S.facs[st.orig])S.facs[st.orig].rel-=20,S.facs[st.orig].griev+=1;addRenown(10+s.size*5,`${s.name} submits to you`);S.stats.tribs=(S.stats.tribs||0)+1;deed(leadOf(f),'land');h+=`<p class="story">The elders look long at your ships and your warriors. Then they bring out the silver and swear to pay you tribute each autumn.</p><p><b>${esc(s.name)} is now your tributary.</b></p>`;log(`${s.name} submits and becomes your tributary.`,'good');}
  else if(ratio>=1.4){const amt=Math.round(s.size*28*st.wealth*(s.kind==='market'?1.8:1)+5);f.silver+=amt;st.wealth=Math.max(.2,st.wealth-.2);changeRel(id,-15);addRenown(4,`scot taken from ${s.name}`);h+=`<p class="story">They will not bend the knee, but they pay to see your sails go: ${amt} silver weighed out on the beach.</p>`;log(`${s.name} pays you ${amt} silver to leave.`);}
  else{changeRel(id,-8);st.alert=S.t;h+=`<p class="story">They laugh at you from behind their shields. Messengers run inland to raise the farms. If you attack now, they will be ready.</p>`;}
  h+=`<div class="row"><button class="alt" data-act="close">Continue</button></div>`;showModal(h);};
@@ -1201,8 +1202,8 @@ ACT.mkbuy=a=>{const[g,n0]=a.split(':');const f=fleetById(MK.f),id=MK.id;let n=+n
  for(let k=0;k<n;k++){const p=mprice(id,g);if(purse(f)<p)break;spend(f,p);f.cargo[g]=(f.cargo[g]||0)+1;f.basis=f.basis||{};f.basis[g]=((f.basis[g]||0)*(f.cargo[g]-1)+p)/f.cargo[g];S.mk[id]=S.mk[id]||{};S.mk[id][g]=Math.min(1.5,(S.mk[id][g]||0)+.012);bought++;}
  if(bought&&(id==='aldeigja'||id==='holmgard'))S.flags.tradedEast=1;if(bought&&id==='constantinople')S.flags.tsarTrade=1;if(!bought)toast(fleetCargoCap(f)<=cargoUsed(f)?'The hold is full.':'Not enough silver.');$('mbox').innerHTML=marketHTML();};
 ACT.mksell=a=>{const[g,n0]=a.split(':');const f=fleetById(MK.f),id=MK.id;const n=Math.min(+n0,f.cargo[g]||0);let got=0;
- const shr=has(fleetLeader(f),'shrewd')?1.1:1;for(let k=0;k<n;k++){const p=mprice(id,g)*.82*shr;got+=p;f.cargo[g]--;S.mk[id]=S.mk[id]||{};S.mk[id][g]=Math.max(-.8,(S.mk[id][g]||0)-.012);}
- f.silver+=got;const basis=(f.basis&&f.basis[g])||GOODS[g].b*.7;const profit=got-basis*n;if(profit>0){S.stats.profit+=profit;if(dist(SG[id],SG[S.home])>700)addRenown(Math.min(8,profit/60),null);}S.stats.trades++;if(id==='constantinople')S.flags.tsarTrade=1;if(id==='aldeigja'||id==='holmgard')S.flags.tradedEast=1;
+ const shr=(hasP(leadOf(f),'shrewd')?1.1:1)*faithSellMult(id);for(let k=0;k<n;k++){const p=mprice(id,g)*.82*shr;got+=p;f.cargo[g]--;S.mk[id]=S.mk[id]||{};S.mk[id][g]=Math.max(-.8,(S.mk[id][g]||0)-.012);}
+ f.silver+=got;const basis=(f.basis&&f.basis[g])||GOODS[g].b*.7;const profit=got-basis*n;if(profit>0){S.stats.profit+=profit;if(dist(SG[id],SG[S.home])>700)addRenown(Math.min(8,profit/60),null);}S.stats.trades++;deed(leadOf(f),'trade');if(id==='constantinople')S.flags.tsarTrade=1;if(id==='aldeigja'||id==='holmgard')S.flags.tradedEast=1;
  if(!f.cargo[g])delete f.cargo[g];$('mbox').innerHTML=marketHTML();};
 ACT.mkback=()=>{const f=fleetById(MK.f);closeModal();if(f&&f.at&&S.sets[f.at].own!=='player')setTimeout(()=>{if(!modalOpen)openArrival(f,f.at);},0);};
 
@@ -1253,11 +1254,11 @@ const PAL_COST=[{timber:60,silver:20},{timber:140,silver:60}];
 function palHTML(id){const st=S.sets[id],l=st.pal||0;return`Walls: <b>${['none','palisade','stout palisade'][l]}</b> · defence ≈ <b>${Math.round(setDefense(id))}</b>${l<2?` <button class="sm" data-act="palbuild" data-arg="${id}" ${canAfford(PAL_COST[l])?'':'disabled'}>${l?'Strengthen':'Build palisade'} (${esc(costStr(PAL_COST[l]))})</button>`:''}`;}
 ACT.palbuild=id=>{const st=S.sets[id];if(!st||st.own!=='player'||st.trib)return;const l=st.pal||0;if(l>=2||!canAfford(PAL_COST[l]))return;pay(PAL_COST[l]);st.pal=l+1;log(`${SET[id].name}: a ${l?'stouter palisade':'palisade'} goes up around the place.`,'good');rerenderHall();};
 const vetLvl=k=>{const v=(S.vet&&S.vet[k])||0;return v>=12?3:v>=6?2:v>=2?1:0;};
-const berserkCap=()=>12+8*rank()+(S.bld.hof>=2?6:0);
+const berserkCap=()=>S.faith==='christ'?0:12+8*rank()+(S.bld.hof>=2?6:0);
 function rollTraits(){const a=pick(TRAIT_KEYS);let b=pick(TRAIT_KEYS);let n=0;while((b===a||(a==='bold'&&b==='cautious')||(a==='cautious'&&b==='bold')||(a==='beloved'&&b==='cruel')||(a==='cruel'&&b==='beloved'))&&n++<20)b=pick(TRAIT_KEYS);return[a,b];}
 function newCaptain(o){o=o||{};const c={id:S.nextId++,name:o.name||pick(NAMES_M),nick:o.nick!=null?o.nick:pick(NICK),born:o.born||year()-ri(22,38),son:!!o.son,traits:o.traits||rollTraits(),loy:o.loy!=null?o.loy:58,xp:o.xp||0};S.capts.push(c);return c;}
 const captById=id=>S.capts.find(c=>c.id===id);
-const has=(c,t)=>!!c&&c.traits.includes(t);
+const has=(c,t)=>!!c&&Array.isArray(c.traits)&&c.traits.includes(t);
 function captName(c){return c.name+(c.nick?' '+c.nick:'');}
 function captLvl(c){return c.xp>=12?3:c.xp>=5?2:1;}
 function captFleet(c){return S.fleets.find(f=>f.capt===c.id)||null;}
@@ -1267,7 +1268,7 @@ function captWhere(c){const f=captFleet(c);if(f)return`leads ${f.name}`;const h=
 function fleetLeader(f){return f.chief?null:f.capt?captById(f.capt):null;}
 function leaderLabel(f){if(f.chief)return rulerName(S.ruler);const c=fleetLeader(f);return c?captName(c):'a helmsman';}
 function captBaseLoy(c){return(c.son?72:56)-(has(c,'ambitious')?10:0)+(has(c,'beloved')?8:0);}
-function captainMorale(f){if(f.chief)return 10;const c=fleetLeader(f);if(!c)return-10;return captLvl(c)*5+(has(c,'beloved')?15:0)+(has(c,'bold')?10:0);}
+function captainMorale(f){const fx=c=>(hasP(c,'scarred')?8:0)-(hasP(c,'craven')?10:0);const bl=blotOn()&&faithOf()==='old'?5:0;if(f.chief)return 10+fx(S.ruler)+bl;const c=fleetLeader(f);if(!c)return-10+bl;return captLvl(c)*5+(has(c,'beloved')?15:0)+(has(c,'bold')?10:0)+fx(c)+bl;}
 function captMonthly(){
  // a held place with too few men to hold it may throw off your rule
  for(const id of holdings()){const st=S.sets[id];if(st.trib||st.fief||st.stew||st.gar>=minGar(id))continue;if(rnd()<.2){st.own='ind';st.rel=-40;st.men=Math.round(baseMen(SET[id])*.6);st.gar=0;log(`${SET[id].name} rises against your thin garrison and throws off your rule!`,'war');toast(`${SET[id].name} has rebelled: its garrison was too small.`);}}
@@ -1368,6 +1369,7 @@ function rivalsCard(){const ids=rivalIds();if(!ids.length)return'';return`<div c
 function marrySeat(id){const st=S.sets[id];if(!st||id===S.home)return false;const o=st.own;if(o==='player')return false;
  if(o==='ind')return SET[id].kind==='seat';if(FACS[o]&&FACS[o].seat===id)return true;return!!(S.rivals&&S.rivals[o]&&S.rivals[o].alive&&S.rivals[o].seat===id);}
 function marryBlock(id){const st=S.sets[id],o=st.own;const r=relOf(id);const king=o!=='ind'&&!String(o).startsWith('rv');
+ if(CHRIST_FACS.includes(o)&&faithOf()!=='christ')return'A Christian lord will not give his kin to a heathen. Take baptism first (Hall → Gods).';
  if(king&&rank()<1)return'A king marries his kin only to a hersir or greater (150 renown).';
  if(r<20)return`Their mood toward you is ${relWord(r)} (${Math.round(r)}). It must be Friendly (20 or more): send gifts from the Peoples screen, feast them when you visit, and do not raid them.`;return'';}
 function marryListHTML(){const L=SETS.filter(s=>marrySeat(s.id)&&(S.sets[s.id].known||S.sets[s.id].rumor));
@@ -1496,7 +1498,7 @@ function mSail(f,id){const g=SG[id];const p=findPath(f.x,f.y,g.dock.x,g.dock.y);
 function mHome(f,why){const m=f.mission;if(!m||m.phase==='home')return;m.phase='home';if(why)mNote(f,why);if(f.at===S.home){arrive(f,S.home);return;}if(!mSail(f,S.home)){m.phase='out';}}
 function mCandidates(f,test){const out=[];for(const s of SETS){const id=s.id;if(id===S.home)continue;const st=S.sets[id];if(st.own==='player')continue;if(S.facs[st.own]&&S.facs[st.own].ally)continue;if(f.mission.tried.includes(id))continue;
   const d=Math.hypot(SG[id].dock.x-f.x,SG[id].dock.y-f.y);if(d>900)continue;if(!test(id,s,st))continue;out.push({id,d});}out.sort((a,b)=>a.d-b.d);return out;}
-function demandRatio(f,id){return fleetPower(f)*(1+S.renown/700)*(f.chief?1.1:1)/Math.max(5,setDefense(id));}
+function demandRatio(f,id){return fleetPower(f)*(1+S.renown/700)*(f.chief?1.1:1)*(hasP(leadOf(f),'landtaker')?1.2:1)/Math.max(5,setDefense(id));}
 function missionTick(f){const m=f.mission;if(!m||f.state==='battle'||battleOn||modalOpen)return;
  const lead=fleetLeader(f);if(!lead){mHome(f,'With no captain aboard, the crew turns for home.');return;}
  if(m.phase==='home'){if((!f.path||!f.path.length)&&f.at!==S.home)mSail(f,S.home);return;}
@@ -1521,7 +1523,7 @@ function missionArrive(f,id){const m=f.mission;const s=SET[id],st=S.sets[id];con
  if(m.phase==='home'||st.own==='player'){return;}
  if(m.kind==='pirate'){m.wait=ri(2,4);return;}
  if(m.kind==='tribute'){const ratio=demandRatio(f,id);const bigSeat=st.own!=='ind'&&FACS[st.own]&&FACS[st.own].seat===id;
-  const capT=2+captLvl(lead);if(m.t.tribs<capT&&ratio>=2.8&&!bigSeat&&!(st.own!=='ind'&&FACS[st.own].big&&s.size>=2)){st.orig=st.own;st.own='player';st.trib=true;st.men=Math.round(st.men*.8);if(S.facs[st.orig])S.facs[st.orig].rel-=20,S.facs[st.orig].griev+=1;addRenown(Math.round((10+s.size*5)*.6),`${s.name} submits`);S.stats.tribs=(S.stats.tribs||0)+1;m.t.tribs++;mNote(f,`${s.name} swears to pay you tribute.`);}
+  const capT=2+captLvl(lead);if(m.t.tribs<capT&&ratio>=2.8&&!bigSeat&&!(st.own!=='ind'&&FACS[st.own].big&&s.size>=2)){st.orig=st.own;st.own='player';st.trib=true;st.men=Math.round(st.men*.8);if(S.facs[st.orig])S.facs[st.orig].rel-=20,S.facs[st.orig].griev+=1;addRenown(Math.round((10+s.size*5)*.6),`${s.name} submits`);S.stats.tribs=(S.stats.tribs||0)+1;m.t.tribs++;deed(lead,'land');mNote(f,`${s.name} swears to pay you tribute.`);}
   else if(ratio>=1.4){const amt=Math.round((s.size*28*st.wealth*(s.kind==='market'?1.8:1)+5)*(has(lead,'shrewd')?1.1:1));f.silver+=amt;m.t.silver+=amt;m.t.scot++;st.wealth=Math.max(.2,st.wealth-.2);changeRel(id,-15);addRenown(2,`scot from ${s.name}`);mNote(f,`${s.name} pays ${amt} silver to see his sails go.`);}
   else{changeRel(id,-8);st.alert=S.t;mNote(f,`${s.name} laughs at his demands; he sails on.`);}
   m.wait=ri(4,8);return;}
@@ -1580,6 +1582,145 @@ function sanMission(m){if(!m||typeof m!=='object'||!MISSIONS[m.kind])return null
   tried:Array.isArray(m.tried)?m.tried.filter(id=>typeof id==='string'&&SET[id]).slice(0,60):[],
   t:{silver:N(t.silver,0,1e7,0),captives:N(t.captives,0,1e5,0),goods,food:N(t.food,0,1e7,0),prizes:N(t.prizes,0,999,0),raids:N(t.raids,0,999,0),won:N(t.won,0,999,0),tribs:N(t.tribs,0,999,0),scot:N(t.scot,0,999,0),dead:N(t.dead,0,1e5,0),seaWins:N(t.seaWins,0,999,0),captFell:typeof t.captFell==='string'?t.captFell.slice(0,60):undefined},
   notes:Array.isArray(m.notes)?m.notes.filter(x=>typeof x==='string').slice(-14).map(x=>x.slice(0,240)):[]};}
+
+/* ================= SIEGES, EARNED NAMES, FAITH, BLOOD FEUDS ================= */
+const CHRIST_FACS=SAGA_N===2?['byz','dbul']:['frank'];
+const isChristPlace=id=>CHRIST_FACS.includes(SET[id].fac)||CHRIST_FACS.includes(S.sets[id].own);
+const leadOf=f=>f?(f.chief?S.ruler:fleetLeader(f)):null;
+const hasP=(c,t)=>!!c&&Array.isArray(c.traits)&&c.traits.includes(t);
+
+/* ---------- earned traits and nicknames ---------- */
+// Deeds build up on the ruler and each captain; at a threshold the skalds give him a name to match.
+const EARNED={
+ churchburner:{n:'Church-burner',nick:'Church-burner',d:'Plunders 15% more from every raid, but Christian peoples hate him (and you).',k:'church',at:3,vice:1},
+ seaking:{n:'Sea-king',nick:'Sea-king',d:'Feared on the water: +15% strength in sea fights.',k:'sea',at:3},
+ landtaker:{n:'Land-taker',nick:'Land-taker',d:'Towns bend to him sooner: +20% when demanding tribute or a siege\'s surrender.',k:'land',at:3},
+ scarred:{n:'Battle-scarred',nick:'the Scarred',d:'Has lived through defeat: his men fight with +8 morale.',k:'defeat',at:2},
+ wallbreaker:{n:'Wall-breaker',nick:'Wall-breaker',d:'Builds rams and ladders twice as fast at a siege.',k:'siege',at:2},
+ craven:{n:'Craven',nick:'the Craven',d:'Men whisper that he runs: −10 morale.',k:'withdraw',at:3,vice:1},
+ oathbreaker:{n:'Oath-breaker',nick:'Oath-breaker',d:'Raided his friends. Every people likes you a little less.',k:'oath',at:2,vice:1},
+ shrewd2:{n:'Silver-tongued',nick:'Silver-tongue',d:'Sells goods for 10% more at market.',k:'trade',at:14,as:'shrewd'}};
+for(const k in EARNED)if(!EARNED[k].as)TRAITS[k]={n:EARNED[k].n,d:EARNED[k].d,earned:1};
+function personName(P){return P===S.ruler?rulerName(S.ruler):captName(P);}
+function deed(P,k,n){if(!P)return;P.deeds=P.deeds||{};P.deeds[k]=(P.deeds[k]||0)+(n||1);
+ for(const t in EARNED){const E=EARNED[t];if(E.k!==k||P.deeds[k]<E.at)continue;const key=E.as||t;P.traits=P.traits||[];if(P.traits.includes(key))continue;
+  if(t==='craven'&&(P.deeds.win||0)>=P.deeds.withdraw)continue;
+  P.traits.push(key);const old=personName(P);P.nick=E.nick;if(t==='oathbreaker')for(const f in S.facs)S.facs[f].rel=clamp(S.facs[f].rel-10,-100,100);
+  log(`The skalds have a new name: ${old} is now called ${P.name} ${E.nick}.`,E.vice?'war':'good');
+  queueEvent(()=>showEvent(`${P.name} ${E.nick}`,`${E.vice?'Men mutter it behind their hands':'The skalds sing it in every hall'}: ${old} is now called ${P.name} ${E.nick}. ${E.d}`,[{t:E.vice?'Let them talk':'Raise a horn to the name'}]));}}
+
+/* ---------- faith ---------- */
+function faithOf(){return S.faith==='christ'?'christ':'old';}
+function canBaptize(){return S.flags.priest||CHRIST_FACS.some(f=>S.facs[f]&&S.facs[f].rel>=20)||!!S.flags.treaty1;}
+function blotOn(){return S.blot&&S.t-S.blot<120;}
+function godsHTML(){const ch=faithOf()==='christ';const yr=year();let h=`<h3>${ch?'The White Christ':'The old gods'}</h3>`;
+ if(!ch){h+=`<p class="small">Your people sacrifice to Odin, Thor and Frey. Berserkers fight for you and your hof wins you renown. The Christian powers (${CHRIST_FACS.map(f=>FACS[f]?FACS[f].n:f).join(', ')}) think you a heathen.</p>
+  <h4>Hold a blót</h4><p class="small">A great sacrifice at your hof: food, a horse and the blood of oxen. Your warriors fight with +5 morale for the next four months, and the folk take heart.</p>
+  <div class="row"><button data-act="blot" ${S.res.food<150||blotOn()||S.lastBlotY===yr?'disabled':''}>Hold a blót (150 food)</button>${S.lastBlotY===yr?'<span class="small">Already held this year.</span>':''}</div>
+  <h4>Take baptism</h4><p class="small">Kneel before the priests of the White Christ. The Christian powers become friendlier (+30) and their merchants pay you 10% more; ${SAGA_N===2?'the Romans will see you as a fellow Christian.':'Frankish lords may marry their kin to you.'} But you can no longer raise berserkers, your hof falls silent, and your hird will not like it (−15 loyalty, and some may leave).</p>
+  <div class="row"><button class="gold" data-act="baptize" ${canBaptize()?'':'disabled'}>Be baptised</button>${canBaptize()?'':'<span class="small">No priest has come to you yet, and you are not friends with any Christian power.</span>'}</div>`;}
+ else h+=`<p class="small">You were baptised in ${S.faithY}. The Christian powers are friendlier and their merchants pay you 10% more. No berserkers will serve a Christian lord. Each year some of your folk still slip away to the old groves.</p>
+  <h4>Return to the old gods</h4><p class="small">Burn the church and sacrifice again. The Christian powers will call you an apostate (−40), but the hird will cheer (+10 loyalty).</p><div class="row"><button class="red" data-act="apostate">Return to the old gods</button></div>`;
+ return h;}
+ACT.blot=()=>{if(S.res.food<150||blotOn()||S.lastBlotY===year())return;S.res.food-=150;S.blot=S.t;S.lastBlotY=year();S.loyalty=clamp(S.loyalty+6,0,100);addRenown(4+S.bld.hof*2,'a great blót');log('You hold a great blót at the hof. Blood on the altar, meat in the pots, courage in the hird.','good');$('mbox').innerHTML=hallHTML();};
+ACT.baptize=()=>{if(faithOf()==='christ'||!canBaptize())return;S.faith='christ';S.faithY=year();for(const f of CHRIST_FACS)if(S.facs[f])S.facs[f].rel=clamp(S.facs[f].rel+30,-100,100);S.loyalty=clamp(S.loyalty-15,0,100);const lost=Math.round(S.berserk*.5);S.berserk-=lost;addRenown(10,'baptism');
+ log(`${rulerName(S.ruler)} is baptised.${lost?` ${lost} berserkers will not serve a Christian lord and leave your hall.`:''}`,'hist');S.hist.push({y:year(),title:'Baptism',text:`${rulerName(S.ruler)} took baptism and turned to the White Christ.`});$('mbox').innerHTML=hallHTML();};
+ACT.apostate=()=>{if(faithOf()!=='christ')return;S.faith='old';for(const f of CHRIST_FACS)if(S.facs[f])S.facs[f].rel=clamp(S.facs[f].rel-40,-100,100);S.loyalty=clamp(S.loyalty+10,0,100);log(`${rulerName(S.ruler)} returns to the old gods.`,'war');$('mbox').innerHTML=hallHTML();};
+function faithYearly(){if(faithOf()==='christ'&&rnd()<.35){const n=ri(2,6);S.pop=Math.max(10,S.pop-n);log(`${n} of your folk slip away to farms where the old gods are still honoured.`);}}
+// sale bonus at markets of Christian lords
+function faithSellMult(id){return faithOf()==='christ'&&isChristPlace(id)?1.1:1;}
+
+/* ---------- sieges ---------- */
+// Walled places can be besieged: sit outside, let hunger and sickness work, build rams and ladders, bribe
+// someone to open a gate, or storm when you are ready. Relief armies and sallies come to break you.
+function canSiege(f,id){const s=SET[id],st=S.sets[id];return st.own!=='player'&&!f.mission&&!(SAGA_N===2&&id==='constantinople')&&(wallOf(s)>0||(st.pal||0)>0||s.size>=3);}
+function siegeFood(id){const s=SET[id];return 22+s.size*12+(s.kind==='fort'?14:0)+(s.kind==='market'?6:0);}
+function siegeBtn(f,id){if(!canSiege(f,id))return'';const sg=f.siege&&f.siege.id===id;
+ return`<button class="choice gold" data-act="siegeui" data-arg="${f.id}">${sg?'The siege camp':'Lay siege'}<small>${sg?'See how the siege goes; build engines, bribe or storm.':'Camp outside the walls and cut them off. Each day they eat their stores and sicken; you can build a ram and ladders, try a bribe, or wait for them to starve.'}</small></button>`;}
+function siegeHTML(f){const sg=f.siege;const id=sg.id,s=SET[id],st=S.sets[id];const days=Math.floor(S.t-sg.start);const food=Math.max(0,siegeFood(id)-days);
+ const work=sg.work?`<p class="small">Your men are building ${sg.work==='ram'?'a ram':'ladders'}: ${Math.ceil(sg.left)} days left.</p>`:'';const bribe=Math.round(40*s.size*(s.kind==='market'?1.5:1));
+ return`<button class="x" data-act="close">✕</button><h2>Siege of ${esc(s.name)}: day ${days}</h2>
+ <p class="story">${food>0?`Your camp rings the walls. Smoke rises from inside; they still have food for about ${food} more days, by the look of their cattle pens.`:`They are starving inside. Dead horses are thrown over the wall, and the voices on the ramparts are weaker each day.`}</p>
+ <p>Defenders: about <b>${Math.round(st.men/5)*5}</b> (they started with ${Math.round(sg.men0)}). Your men: <b>${fleetMen(f)}</b>.${sg.ram?' ✔ Ram built.':''}${sg.ladders?' ✔ Ladders ready.':''}</p>${work}
+ <div class="row">
+ <button data-act="sgwork" data-arg="${f.id}:ram" ${sg.ram||sg.work?'disabled':''}>Build a ram (${hasP(leadOf(f),'wallbreaker')?3:6} days)<small>Smash the gate wide: much easier to get in.</small></button>
+ <button data-act="sgwork" data-arg="${f.id}:ladders" ${sg.ladders||sg.work?'disabled':''}>Build ladders (${hasP(leadOf(f),'wallbreaker')?2:3} days)<small>Go over the wall in more places; the defenders' nerve wavers.</small></button>
+ <button data-act="sgbribe" data-arg="${f.id}" ${purse(f)<bribe||sg.bribeTried?'disabled':''}>Bribe someone inside (${bribe} silver)<small>${sg.bribeTried?'They will not be fooled twice.':'If it works, a gate is left open at night: no wall to fight at all.'}</small></button></div>
+ <div class="row" style="margin-top:10px"><button class="red big" data-act="sgstorm" data-arg="${f.id}">Storm the walls</button><button class="alt" data-act="sglift" data-arg="${f.id}">Lift the siege</button><button class="alt" data-act="close">Wait</button></div>
+ <p class="small">Each day besieged they lose men to hunger once their food runs out, and your camp loses a few to sickness${isSailSeason(doy())?'':' (worse in winter)'}. If they starve long enough they will surrender.</p>`;}
+ACT.siegeui=a=>{const f=fleetById(+a);if(!f)return;const id=f.at;if(!id||!canSiege(f,id))return;
+ if(!f.siege||f.siege.id!==id){const st=S.sets[id];f.siege={id,start:S.t,men0:st.men,ram:0,ladders:0,work:null,left:0,bribeTried:0,open:0};st.alert=S.t;changeRel(id,-10);log(`${f.name} lays siege to ${SET[id].name}.`,'war');}
+ showModal(siegeHTML(f));};
+ACT.sgwork=a=>{const[fid,w]=a.split(':');const f=fleetById(+fid);if(!f||!f.siege||f.siege.work)return;const fast=hasP(leadOf(f),'wallbreaker');f.siege.work=w;f.siege.left=w==='ram'?(fast?3:6):(fast?2:3);showModal(siegeHTML(f));};
+ACT.sgbribe=a=>{const f=fleetById(+a);if(!f||!f.siege||f.siege.bribeTried)return;const s=SET[f.siege.id];const cost=Math.round(40*s.size*(s.kind==='market'?1.5:1));if(purse(f)<cost)return;spend(f,cost);f.siege.bribeTried=1;
+ const p=clamp(.3+S.renown/1500+(Math.floor(S.t-f.siege.start)>siegeFood(f.siege.id)?.25:0),.1,.8);
+ if(rnd()<p){f.siege.open=1;closeModal();showEvent('A gate in the night',`Your silver found a hungry man inside ${s.name}. Tonight the small gate will be left unbarred.`,[{t:'Go in now',cls:'red',fn:()=>ACT.sgstorm(String(f.id))},{t:'Not yet'}]);}
+ else{closeModal();showEvent('The bribe is found out',`Your man inside ${s.name} was caught with your silver. His head is on a spear above the gate this morning.`,[{t:'So be it'}]);}};
+ACT.sgstorm=a=>{const f=fleetById(+a);if(!f||!f.siege)return;closeModal();const id=f.siege.id;f.at=id;startRaid(f,id);};
+ACT.sglift=a=>{const f=fleetById(+a);if(!f||!f.siege)return;log(`${f.name} lifts the siege of ${SET[f.siege.id].name}.`);f.siege=null;closeModal();sideDirty=true;};
+// battle effects of a siege, applied as the storm begins
+function siegeBattleMods(f,id){const sg=f&&f.siege;if(!sg||sg.id!==id||!B)return;const starving=S.t-sg.start>siegeFood(id);
+ if(sg.open){B.wall=0;B.msg='The gate stands open!';B.msgT=4;}
+ else{B.breach=(sg.ram?2.4:1)*(sg.ladders?1.5:1);if(B.breach>1){B.msg=sg.ram?'The ram has smashed the gate!':'Ladders against the walls!';B.msgT=4;}}
+ for(const q of B.sq)if(q.side==='D'){if(sg.ladders)q.morale-=10;if(starving){q.morale-=15;q.base-=10;}if(sg.open)q.morale-=15;}}
+function siegeAfter(f,res){if(!f||!f.siege)return;const P=leadOf(f);if(res==='victory'){deed(P,'siege');}f.siege=null;}
+function siegeDaily(){for(const f of S.fleets.slice()){const sg=f.siege;if(!sg)continue;
+  if(f.at!==sg.id||(f.path&&f.path.length)){f.siege=null;continue;}const s=SET[sg.id],st=S.sets[sg.id];if(st.own==='player'){f.siege=null;continue;}
+  const days=S.t-sg.start;
+  if(sg.work){sg.left-=1;if(sg.left<=0){sg[sg.work]=1;toast(`${sg.work==='ram'?'The ram':'The ladders'} at ${s.name} ${sg.work==='ram'?'is':'are'} ready.`);sg.work=null;}}
+  // hunger inside, sickness outside
+  if(days>siegeFood(sg.id))st.men=Math.max(3,st.men*(.975));
+  const sick=isSailSeason(doy())?.004:.011;for(const k of['hird','bondi','bow','berserk'])if(f.men[k]&&rnd()<f.men[k]*sick)f.men[k]--;
+  // sallies and relief
+  if(rnd()<.035&&st.men>fleetMen(f)*.3){const lose=Math.max(1,Math.round(fleetMen(f)*(.02+rnd()*.04)));for(let i=0;i<lose;i++){const k=['hird','bondi','bow','berserk'].filter(x=>f.men[x]>0);if(!k.length)break;f.men[pick(k)]--;}st.men=Math.max(3,st.men-Math.round(lose*(.8+rnd())));log(`The defenders of ${s.name} sally out by night and burn part of your camp. You lose ${lose} men; they lose more getting back in.`,'war');}
+  if(st.own!=='ind'&&S.facs[st.own]&&days>8&&!sg.relief&&rnd()<.02){sg.relief=1;const men=Math.round(Math.max(30,facPower(st.own)*.25));setPaused(true);
+   queueEvent(()=>showEvent('A relief army',`Horns on the hills: ${facRuler(st.own)} has sent about ${men} men to break your siege of ${s.name}. They form up in the field between your camp and the woods.`,[
+    {t:'Meet them in the field',cls:'red',sub:`Your strength ${Math.round(fleetPower(f))}, theirs about ${Math.round(men*.95)}.`,fn:()=>{const r=seaFight(f,{kind:'war',fac:st.own,men,ships:0,land:1});if(r.win){addRenown(10,'beating a relief army');log(`You smash the relief army before ${s.name}. ${r.dead} of your men fall. The defenders lose heart.`,'good');st.men*=.85;}else{log(`The relief army drives you from ${s.name}. ${r.dead} men lost.`,'war');f.siege=null;}sideDirty=true;}},
+    {t:'Lift the siege and take to the ships',fn:()=>{f.siege=null;sideDirty=true;}}]));continue;}
+  // surrender
+  const lt=hasP(leadOf(f),'landtaker')?1.2:1;
+  if(days>siegeFood(sg.id)+8&&(st.men<sg.men0*.55||rnd()<.06*lt)&&!sg.asked){sg.asked=1;setPaused(true);queueEvent(()=>siegeSurrender(f));}}}
+function siegeSurrender(f){const sg=f.siege;if(!sg)return;const id=sg.id,s=SET[id],st=S.sets[id];const prev=st.own;const P=leadOf(f);
+ const take=()=>{deed(P,'siege');deed(P,'land');f.siege=null;sideDirty=true;};
+ showEvent(`${s.name} surrenders`,`The gate opens. Hollow-eyed men come out with their weapons held by the blade, and the elders beg for their lives and their children's. ${s.name} is yours to deal with.`,[
+  {t:'Take it as your own',sub:`Leave ${minGar(id)} hirdmen as a garrison.`,dis:(f.men.hird||0)<minGar(id),cls:'gold',fn:()=>{st.orig=prev;st.own='player';st.trib=false;st.gar=minGar(id);f.men.hird-=minGar(id);st.men=Math.round(st.men*.5);if(S.facs[prev])S.facs[prev].griev+=1;addRenown(10+s.size*6,`the fall of ${s.name}`);S.stats.conquests=(S.stats.conquests||0)+1;log(`${s.name} falls to you after a siege.`,'good');take();if(String(prev).startsWith('rv'))rivalSeatCheck(prev,true);}},
+  {t:'Make them swear tribute',fn:()=>{st.orig=prev;st.own='player';st.trib=true;if(S.facs[prev])S.facs[prev].griev+=1;addRenown(6+s.size*5,`${s.name} swears tribute`);S.stats.tribs=(S.stats.tribs||0)+1;log(`${s.name} swears tribute after the siege.`,'good');take();if(String(prev).startsWith('rv'))rivalSeatCheck(prev,true);}},
+  {t:'Strip it and go',sub:'Take everything they have left.',cls:'red',fn:()=>{const T=lootTotals(s,st,.9);const got=stowLoot(f,T);st.wealth=.1;st.raided=S.t;changeRel(id,-20);addRenown(6,`the sack of ${s.name}`);log(`You strip ${s.name} bare: ${lootStr(got)}.`,'war');take();}}]);}
+
+/* ---------- blood feuds ---------- */
+// Kill a man's kin and his family owes you blood. Lose your own and you owe vengeance. Feuds outlive
+// the men who began them; they end with wergild paid, vengeance taken, or a family wiped out.
+const MAX_FEUDS=4;
+function feudName(){return `${pick(NAMES_M)}${pick(['sson','sson',''])}`;}
+function startFeud(dir,id,why){if(!S.feuds)S.feuds=[];if(S.feuds.length>=MAX_FEUDS)return;if(S.feuds.some(x=>x.id===id&&x.dir===dir))return;
+ const fam=`${pick(NAMES_M)}'s kin`;const F={dir,id,fam,heat:1,since:year(),gen:S.generation||1,last:S.t,why:String(why).slice(0,140)};S.feuds.push(F);
+ if(dir==='them'){log(`Blood feud: the kin of the slain at ${SET[id].name} (${fam}) swear vengeance on you.`,'war');toast(`${fam} of ${SET[id].name} swear a blood feud against you.`);}
+ else{log(`Blood feud: ${why} Your hird expects you to take vengeance on ${SET[id].name}.`,'war');toast(`You owe blood to ${SET[id].name}.`);}}
+function feudOnRaid(id,res,killed,captDied){const s=SET[id],st=S.sets[id];
+ if(captDied)startFeud('us',id,`${captName(captDied)} fell at ${s.name}.`);
+ const us=(S.feuds||[]).find(F=>F.dir==='us'&&F.id===id);if(us&&res==='victory'){S.feuds=S.feuds.filter(x=>x!==us);addRenown(15,'vengeance taken');S.loyalty=clamp(S.loyalty+6,0,100);log(`Vengeance! The blood owed at ${s.name} is paid.`,'good');toast(`Vengeance taken at ${s.name}.`);}
+ const them=(S.feuds||[]).find(F=>F.dir==='them'&&F.id===id);if(them&&res==='victory'){if(rnd()<.5){S.feuds=S.feuds.filter(x=>x!==them);log(`${them.fam} of ${s.name} are dead or scattered. The feud is over.`,'good');}else{them.heat=Math.min(5,them.heat+1);log(`More of ${them.fam} are dead at ${s.name}, but a young kinsman lives and swears to go on.`,'war');}return;}
+ if(res==='victory'&&killed>8&&(st.own==='ind'||String(st.own).startsWith('rv'))&&rnd()<(st.own==='ind'?.3:.45))startFeud('them',id,'Their kin were killed in your raid.');}
+function feudMonthly(){if(!S.feuds||!S.feuds.length)return;const d=doy();
+ for(const F of S.feuds.slice()){if(F.dir==='us'){if(year()-F.since>=3&&!F.shamed){F.shamed=1;S.loyalty=clamp(S.loyalty-8,0,100);addRenown(-10,'blood left unavenged');log(`Three years, and the blood owed at ${SET[F.id].name} is still unpaid. Men say your line has gone soft.`,'war');}continue;}
+  if(rnd()>.05*F.heat)continue;const s=SET[F.id];const old=(S.generation||1)>F.gen;const back=old?`Your forebears killed their kin, and ${F.fam} have not forgotten. `:'';const roll=rnd();
+  if(roll<.35&&S.capts.length){const c=pick(S.capts);const dies=rnd()<(hasP(c,'cautious')?.2:.4);queueEvent(()=>showEvent('Blood for blood',`${back}Men of ${F.fam} from ${s.name} lie in wait for ${captName(c)} on the road. ${dies?'He is cut down before his men can reach him.':'He fights his way clear with a deep wound, and kills one of them.'}`,[{t:dies?'Mourn him and swear vengeance':'Bind his wounds'}]));if(dies)captDies(c,`was murdered by ${F.fam}`);F.heat=Math.min(5,F.heat+(dies?0:1));}
+  else if(roll<.7){const n=ri(3,8),food=ri(80,200);S.pop=Math.max(10,S.pop-n);S.res.food=Math.max(0,S.res.food-food);log(`${back}${F.fam} burn a farm of yours by night: ${n} folk dead and ${food} food lost.`,'war');toast(`${F.fam} burn one of your farms!`);}
+  else if(S.sets[F.id].own==='ind'&&d>=80&&d<290){if(launchRaid('ind',F.id))log(`${F.fam} of ${s.name} gather ships to take their vengeance.`,'war');}
+  F.last=S.t;}}
+function wergild(F){return 50*F.heat+(SET[F.id].size*20);}
+function feudHTML(){const L=S.feuds||[];if(!L.length)return'<p class="small">No blood feuds. For now.</p>';
+ return L.map((F,i)=>{const s=SET[F.id];const age=year()-F.since;const old=(S.generation||1)>F.gen;return`<div class="card"><b>${F.dir==='them'?`${esc(F.fam)} of ${esc(s.name)} hunt you`:`You owe blood to ${esc(s.name)}`}</b> <span class="small">since ${F.since}${old?' (an old feud of your forebears)':''}${F.dir==='them'?` · anger ${'🩸'.repeat(F.heat)}`:''}</span>
+  <div class="small">${esc(F.why)}${F.dir==='us'?` Raid ${esc(s.name)} and win to take vengeance${age>=3?' (your hird is already ashamed)':` within ${3-age} year${3-age===1?'':'s'}`}.`:` They may murder your captains, burn your farms or raid you. Raid ${esc(s.name)} and win to break them, or pay.`}</div>
+  ${F.dir==='them'?`<div class="row"><button class="sm" data-act="wergild" data-arg="${i}" ${S.res.silver<wergild(F)?'disabled':''}>Pay wergild (${wergild(F)} silver)</button></div>`:`<div class="row"><button class="sm alt" data-act="forgive" data-arg="${i}">Let it go (−renown)</button></div>`}</div>`;}).join('');}
+ACT.wergild=a=>{const F=(S.feuds||[])[+a];if(!F||F.dir!=='them'||S.res.silver<wergild(F))return;S.res.silver-=wergild(F);S.feuds=S.feuds.filter(x=>x!==F);addRenown(-3,'paying wergild');log(`You pay ${F.fam} wergild for their dead. The feud is ended at the Thing.`,'good');$('mbox').innerHTML=hallHTML();};
+ACT.forgive=a=>{const F=(S.feuds||[])[+a];if(!F||F.dir!=='us')return;S.feuds=S.feuds.filter(x=>x!==F);addRenown(-12,'leaving blood unavenged');S.loyalty=clamp(S.loyalty-5,0,100);log(`You let the blood owed at ${SET[F.id].name} go unavenged.`,'war');$('mbox').innerHTML=hallHTML();};
+
+/* ---------- saves ---------- */
+function sanDeeds(d){const o={};if(d&&typeof d==='object')for(const k of['church','sea','land','defeat','siege','withdraw','oath','trade','win'])if(d[k])o[k]=Math.max(0,Math.min(1e4,+d[k]||0));return o;}
+function sanSiege(g){if(!g||typeof g!=='object'||typeof g.id!=='string'||!SET[g.id])return null;const N=(v,lo,hi,d)=>{v=+v;return isFinite(v)?Math.min(hi,Math.max(lo,v)):d;};
+ return{id:g.id,start:N(g.start,-1e6,1e7,0),men0:N(g.men0,0,1e5,10),ram:g.ram?1:0,ladders:g.ladders?1:0,work:g.work==='ram'||g.work==='ladders'?g.work:null,left:N(g.left,0,10,0),bribeTried:g.bribeTried?1:0,open:g.open?1:0,relief:g.relief?1:0,asked:g.asked?1:0};}
+function sanFeuds(L){if(!Array.isArray(L))return[];return L.slice(0,MAX_FEUDS).filter(F=>F&&typeof F.id==='string'&&SET[F.id]&&(F.dir==='us'||F.dir==='them')).map(F=>({dir:F.dir,id:F.id,fam:String(F.fam||'their kin').slice(0,40),heat:Math.max(1,Math.min(5,+F.heat||1)),since:Math.max(500,Math.min(1300,+F.since||800)),gen:Math.max(1,Math.min(99,+F.gen||1)),last:+F.last||0,why:String(F.why||'').slice(0,140),shamed:F.shamed?1:0}));}
 
 /* ================= TOWN PICTURES ================= */
 // A small painted scene for each place, drawn from what we know about it:
@@ -2009,7 +2150,8 @@ function steer(s,tx,ty){const R=B.ter&&B.ter.river;if(!R)return{tx,ty};const sid
  let f=R.fords[0];for(const q of R.fords)if(Math.abs(q-(s.y+ty)/2)<Math.abs(f-(s.y+ty)/2))f=q;if(Math.abs(s.y-f)>30)return{tx:rivX(f)+side*40,ty:f};return{tx:rivX(f)-side*40,ty:f};}
 const WRX=215,WRY=180,GATE=.21;
 function wallR(x,y){return Math.hypot((x-VC.x)/WRX,(y-VC.y)/WRY);}
-function atGate(x,y){const a=Math.atan2((y-VC.y)/WRY,(x-VC.x)/WRX);return(Math.abs(a)<GATE||Math.abs(Math.abs(a)-Math.PI)<GATE)&&Math.abs(wallR(x,y)-1)<.22;}
+const GATEW=()=>GATE*(B&&B.breach||1);
+function atGate(x,y){const a=Math.atan2((y-VC.y)/WRY,(x-VC.x)/WRX);const g=GATEW();return(Math.abs(a)<g||Math.abs(Math.abs(a)-Math.PI)<g)&&Math.abs(wallR(x,y)-1)<.22;}
 function wallSteer(s,tx,ty){if(!B.wall)return{tx,ty};const ins=wallR(s.x,s.y)<1,tin=wallR(tx,ty)<1;if(ins===tin)return{tx,ty};
  const gx=(s.x+tx)/2<VC.x?-1:1;const out={x:VC.x+gx*WRX*1.16,y:VC.y},inn={x:VC.x+gx*WRX*.82,y:VC.y};const from=ins?inn:out,to=ins?out:inn;
  if(Math.hypot(s.x-from.x,s.y-from.y)>16&&!atGate(s.x,s.y))return{tx:from.x,ty:from.y};return{tx:to.x,ty:to.y};}
@@ -2043,7 +2185,7 @@ function startRaid(f,id){const s=SET[id],st=S.sets[id];closeModal();
  const blds=makeBuildings([5,8,11][s.size-1],tot,s.kind==='sacred',s.kind==='market'||own(MKT,id));
  placeDefenders(D,blds,true);D.forEach(q=>{q.wall=q.type==='guard'||q.type==='frank';});
  const ter=makeTerrain(id);const hh=ter.hills.find(h=>!h.town&&Math.hypot(h.x-VC.x,h.y-VC.y)<330);if(hh)D.filter(q=>q.type==='archer').forEach((q,i)=>{q.x=hh.x+(i-.5)*30;q.y=hh.y;q.post={x:q.x,y:q.y};});
- initBattle({mirror:seaOnLeft(id),ter,mode:'raid',set:id,f,ps:'A',sq:[...A,...D],blds,pool:men-present,wall:wallOf(s),title:`The raid on ${s.name}`,eq:{A:armsBonus(),D:s.fac==='frank'?.2:s.size*.04},fac:st.own,totals:tot});}
+ initBattle({mirror:seaOnLeft(id),ter,mode:'raid',set:id,f,ps:'A',sq:[...A,...D],blds,pool:men-present,wall:wallOf(s),title:`The raid on ${s.name}`,eq:{A:armsBonus(),D:s.fac==='frank'?.2:s.size*.04},fac:st.own,totals:tot});siegeBattleMods(f,id);}
 function startHomeDefense(a,auto){const s=SET[S.home];const tot={silver:S.res.silver*.6,food:S.res.food*.5,goods:{},captives:Math.round(S.pop*.12)};for(const g in S.store)if(S.store[g])tot.goods[g]=S.store[g]*.6;
  const docked=S.fleets.filter(f=>f.at===S.home);const pool={hird:S.hird,bow:S.bow,berserk:S.berserk,bondi:Math.round(S.pop*.22)};for(const f of docked)for(const k in pool)pool[k]+=f.men[k]||0;
  const tm=pool.hird+pool.bow+pool.berserk+pool.bondi;const size=Math.max(18,Math.ceil(tm/7));const D=[];for(const k of['berserk','hird','bow','bondi'])D.push(...splitSquads('D',k,pool[k],size,mkSquad));
@@ -2150,9 +2292,9 @@ function applyBattle(res){
   for(const q of abandoned){sv[q.type]=(sv[q.type]||0)-Math.round(q.men);}
   for(const k of['hird','bow','berserk','bondi']){const before=f.men[k]||0;const now=Math.max(0,Math.min(before,sv[k]||0));r.lost[k]=before-now;f.men[k]=now;}
   r.killed=dead('D');st.men=Math.max(0,Math.round(B.sq.filter(q=>q.side==='D'&&(!q.gone||q.fled)).reduce((a,q)=>a+q.men,0)+B.pool));
-  const T=B.taken;if(has(B.lead,'cruel')){T.silver*=1.2;T.food*=1.2;T.captives*=1.2;for(const g in T.goods)T.goods[g]*=1.2;changeRel(B.set,-8);}if(res!=='defeat'){r.loot=stowLoot(f,T);}
+  const T=B.taken;if(hasP(B.chief?S.ruler:B.lead,'churchburner')){T.silver*=1.15;T.food*=1.15;T.captives*=1.15;for(const g in T.goods)T.goods[g]*=1.15;}if(has(B.lead,'cruel')){T.silver*=1.2;T.food*=1.2;T.captives*=1.2;for(const g in T.goods)T.goods[g]*=1.2;changeRel(B.set,-8);}if(res!=='defeat'){r.loot=stowLoot(f,T);}
   const frac=1-B.blds.reduce((a,b)=>a+b.left,0)/B.blds.length;st.wealth=Math.max(.05,st.wealth*(1-frac*.85));st.raided=S.t;if(SAGA_N===2&&s.fac==='cas'&&res!=='defeat'&&r.loot)f.casLoot=1;
-  const wasOwn=st.own;changeRel(B.set,-22);rivalAnger(wasOwn);if(S.facs[wasOwn]){S.facs[wasOwn].griev+=1;if(S.facs[wasOwn].ally){S.facs[wasOwn].ally=false;log(`Your marriage alliance with the ${FACS[wasOwn].n} is broken by this raid.`,'war');}}
+  const relB=relOf(B.set),allyB=S.facs[st.own]&&S.facs[st.own].ally;const wasOwn=st.own;changeRel(B.set,-22);rivalAnger(wasOwn);if(S.facs[wasOwn]){S.facs[wasOwn].griev+=1;if(S.facs[wasOwn].ally){S.facs[wasOwn].ally=false;log(`Your marriage alliance with the ${FACS[wasOwn].n} is broken by this raid.`,'war');}}
   for(const k of['hird','bow','berserk','bondi'])if(B.sq.some(q=>q.side==='A'&&q.type===k))S.vet[k]=Math.min(100,(S.vet[k]||0)+(res==='victory'?2:res==='withdraw'?1:.5));
   S.stats.raids++;S.stats.battles++;const lostTot=Object.values(r.lost).reduce((a,b)=>a+b,0);
   if(res!=='defeat'&&r.loot&&(r.loot.silver>5||r.loot.food>50)){S.stats.raidWins++;}
@@ -2161,6 +2303,9 @@ function applyBattle(res){
   r.lostTot=lostTot;if(f.chief){const risk=res==='defeat'?.18:lostTot>B.totalA0*.4?.05:.015;if(rnd()<risk)r.chiefDied=true;}
   if(!fleetMen(f)){r.fleetLost=true;}
   if(B.lead){captGain(B.lead,res);const risk=(res==='defeat'?.15:lostTot>B.totalA0*.4?.05:.012)*(has(B.lead,'bold')?2:1)*(has(B.lead,'cautious')?.5:1);if(rnd()<risk)r.captDied=B.lead;}
+  {const P=f.chief?S.ruler:B.lead;if(res==='victory'){deed(P,'win');if(s.kind==='sacred'||isChristPlace(B.set))deed(P,'church');}if(res==='withdraw')deed(P,'withdraw');if(res==='defeat'&&!r.captDied&&!r.chiefDied)deed(P,'defeat');if(relB>=25||allyB)deed(P,'oath');
+   if(isChristPlace(B.set)&&hasP(P,'churchburner'))for(const cf of CHRIST_FACS)if(S.facs[cf])S.facs[cf].rel=clamp(S.facs[cf].rel-6,-100,100);
+   siegeAfter(f,res);feudOnRaid(B.set,res,r.killed,r.captDied);if(r.chiefDied)startFeud('us',B.set,`${rulerName(S.ruler)} fell at ${s.name}.`);}
  }else{const sv=survivors('D');const P=B.pool0;const lost={};for(const k in P){lost[k]=Math.max(0,P[k]-(sv[k]||0));}r.lost=lost;
   // take losses: home pools first, then docked fleets
   const takeFrom=(k,n)=>{if(k==='bondi'){S.pop=Math.max(5,S.pop-n);return;}let left=n;const h=Math.min(S[k],left);S[k]-=h;left-=h;for(const f of B.docked){if(left<=0)break;const m=Math.min(f.men[k]||0,left);f.men[k]-=m;left-=m;}};
@@ -2196,8 +2341,8 @@ function raidReport(r){const s=SET[B.set],f=B.f,st=S.sets[B.set];const T={victor
 let AFT=null;
 ACT.aft=a=>{const{after}=AFT;const s=SET[B.set],st=S.sets[B.set],f=B.f;const prev=st.own;
  if(a==='burn'){const T={silver:0,food:0,goods:{},captives:0};for(const b of B.blds){const L=b.loot;T.silver+=L.silver*b.left;T.food+=L.food*b.left;T.captives+=L.captives*b.left;for(const g in L.goods)T.goods[g]=(T.goods[g]||0)+L.goods[g]*b.left;b.left=0;}const got=stowLoot(f,T);st.wealth=.05;changeRel(B.set,-15);addRenown(5,`the burning of ${s.name}`);log(`You burn ${s.name}. More plunder: ${lootStr(got)}.`,'war');toast(`More plunder: ${lootStr(got)}.`);}
- if(a==='hold'){showGarrisonPick();return;}
- if(a==='trib'){st.orig=prev;st.own='player';st.trib=true;st.men=Math.max(st.men,Math.round(baseMen(s)*.4));if(S.facs[prev])S.facs[prev].griev+=1;addRenown(6+s.size*6,`${s.name} swears tribute`);S.stats.tribs=(S.stats.tribs||0)+1;log(`${s.name} swears to pay you tribute.`,'good');if(String(prev).startsWith('rv'))rivalSeatCheck(prev,true);}
+ if(a==='hold'){deed(leadOf(f),'land');showGarrisonPick();return;}
+ if(a==='trib'){deed(leadOf(f),'land');st.orig=prev;st.own='player';st.trib=true;st.men=Math.max(st.men,Math.round(baseMen(s)*.4));if(S.facs[prev])S.facs[prev].griev+=1;addRenown(6+s.size*6,`${s.name} swears tribute`);S.stats.tribs=(S.stats.tribs||0)+1;log(`${s.name} swears to pay you tribute.`,'good');if(String(prev).startsWith('rv'))rivalSeatCheck(prev,true);}
  closeModal();after();};
 function showGarrisonPick(){const f=B.f;const s=SET[B.set];const opts=[5,10,15,20,40].filter(n=>n<=f.men.hird&&n>=minGar(B.set));showModal(`<h2>Garrison for ${esc(s.name)}</h2><p>How many hirdmen stay behind? More men hold it better against counter-raids. You have ${f.men.hird} hirdmen in this fleet.</p><div class="row">${opts.map(n=>`<button class="big" data-act="garpick" data-arg="${n}">${n}</button>`).join('')}</div>`);}
 ACT.garpick=a=>{const n=+a;const f=B.f,s=SET[B.set],st=S.sets[B.set];const prev=st.own;f.men.hird-=n;st.orig=prev;st.own='player';st.trib=false;st.gar=n;st.men=Math.round(baseMen(s)*.3);if(S.facs[prev])S.facs[prev].griev+=2;S.stats.conquests++;addRenown(12+s.size*10,`the taking of ${s.name}`);log(`${s.name} is yours. ${n} hirdmen stay as its garrison.`,'hist');closeModal();AFT.after();if(String(prev).startsWith('rv'))rivalSeatCheck(prev,true);};
@@ -2380,8 +2525,8 @@ function drawLongship(g,sh,sail){const cx=sh.x,cy=sh.y,Lh=36,Bm=9,G=7;const side
 function isoScene(){if(B.scene)return B.scene;const sc={trees:[],stakes:[],ships:[]};const T=B.ter||{};
  for(const w of(T.woods||[])){const n=10+Math.round(w.r/6);for(let i=0;i<n;i++){const a=hash2(i,w.x|0)*6.28,r=Math.sqrt(hash2(i,w.y|0))*w.r*.9;sc.trees.push({x:w.x+Math.cos(a)*r,y:w.y+Math.sin(a)*r,s:.8+hash2(i,11)*.5,pine:hash2(i,5)<.65});}}
  for(let i=0;i<34;i++){const x=SHIPX+260+hash2(i,21)*(BW-SHIPX-280),y=30+hash2(i,23)*(BH-60);if(Math.hypot(x-VC.x,(y-VC.y)*1.2)<250)continue;if(T.river&&Math.abs(x-rivX(y))<30)continue;if(hash2(i,29)<.55)sc.trees.push({x,y,s:.7+hash2(i,31)*.4,pine:hash2(i,37)<.5});}
- if(B.wall){const n=120;for(let i=0;i<n;i++){const a=i/n*6.283;const gateA=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)));if(gateA<GATE||Math.abs(gateA-Math.PI)<GATE)continue;sc.stakes.push({x:VC.x+Math.cos(a)*WRX,y:VC.y+Math.sin(a)*WRY,h:9+B.wall*3});}
-  for(const gx of[-1,1])for(const sy of[-1,1]){const a=gx<0?Math.PI-sy*GATE:sy*GATE;sc.stakes.push({x:VC.x+Math.cos(a)*WRX,y:VC.y+Math.sin(a)*WRY,h:16+B.wall*3,gate:true});}}
+ if(B.wall){const n=120;for(let i=0;i<n;i++){const a=i/n*6.283;const gateA=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)));if(gateA<GATEW()||Math.abs(gateA-Math.PI)<GATEW())continue;sc.stakes.push({x:VC.x+Math.cos(a)*WRX,y:VC.y+Math.sin(a)*WRY,h:9+B.wall*3});}
+  for(const gx of[-1,1])for(const sy of[-1,1]){const a=gx<0?Math.PI-sy*GATEW():sy*GATEW();sc.stakes.push({x:VC.x+Math.cos(a)*WRX,y:VC.y+Math.sin(a)*WRY,h:16+B.wall*3,gate:true});}}
  const nShips=B.mode==='raid'&&B.f?Math.max(1,Math.min(6,fleetShips(B.f).length)):B.raid?Math.max(1,Math.min(6,B.raid.ships||3)):3;
  for(let i=0;i<nShips;i++)sc.ships.push({x:SHIPX-30,y:BH/2+(i-(nShips-1)/2)*Math.min(105,520/nShips)});
  B.scene=sc;return sc;}
@@ -2404,7 +2549,7 @@ function drawBattle(){if(!B)return;ISO=isoFit();const g=bctx;const k=ISO.k;scree
  if(T.river){g.strokeStyle='#3d6a82';g.lineWidth=30;g.lineCap='round';g.beginPath();for(let y=-60;y<=BH+60;y+=10){const x=rivX(y);y>-60?g.lineTo(x,y):g.moveTo(x,y);}g.stroke();g.strokeStyle='rgba(160,200,215,.35)';g.lineWidth=3;g.stroke();
   for(const f of T.river.fords){g.fillStyle='rgba(196,178,124,.9)';g.fillRect(rivX(f)-17,f-30,34,60);g.fillStyle='rgba(61,106,130,.35)';for(let q=0;q<4;q++)g.fillRect(rivX(f)-15,f-26+q*15,30,3);}}
  for(const w of(T.woods||[])){g.fillStyle='rgba(30,45,20,.45)';g.beginPath();g.arc(w.x,w.y,w.r,0,6.28);g.fill();}
- if(B.wall){g.strokeStyle='rgba(60,40,20,.5)';g.lineWidth=6;for(const[a0,a1]of[[GATE,Math.PI-GATE],[Math.PI+GATE,2*Math.PI-GATE]]){g.beginPath();g.ellipse(VC.x,VC.y,WRX,WRY,0,a0,a1);g.stroke();}}
+ if(B.wall){g.strokeStyle='rgba(60,40,20,.5)';g.lineWidth=6;for(const[a0,a1]of[[GATEW(),Math.PI-GATEW()],[Math.PI+GATEW(),2*Math.PI-GATEW()]]){g.beginPath();g.ellipse(VC.x,VC.y,WRX,WRY,0,a0,a1);g.stroke();}}
  if(B.deploy){const z=deployZone();g.fillStyle='rgba(255,224,140,.16)';g.fillRect(z.x0,z.y0,z.x1-z.x0,z.y1-z.y0);g.strokeStyle='rgba(255,224,140,.8)';g.setLineDash([8,6]);g.lineWidth=2;g.strokeRect(z.x0,z.y0,z.x1-z.x0,z.y1-z.y0);g.setLineDash([]);}
  for(const b of B.blds){g.fillStyle='rgba(0,0,0,.22)';g.fillRect(b.x-b.w/2+4,b.y-b.h*.47+5,b.w,b.h*.95);}
  if(B.fallen)for(const f of B.fallen){g.save();g.translate(f.x,f.y);g.rotate(f.a);g.fillStyle='rgba(110,20,14,.35)';g.beginPath();g.ellipse(1,1,4,2.4,0,0,6.28);g.fill();g.fillStyle=f.m?'#6a4a2a':'#3a3a4a';g.beginPath();g.ellipse(0,0,3.4,1.6,0,0,6.28);g.fill();g.fillStyle='#d8b898';g.beginPath();g.arc(3.4,0,1.2,0,6.28);g.fill();g.restore();}
@@ -2611,7 +2756,7 @@ function randomEvent(){const d=doy(),ev=[];
  if(S.hird>=10)ev.push(()=>showEvent('Outlaws in the hills','A band of outlaws has been stealing cattle from your farms.',[{t:'Send 10 hirdmen to hunt them down',fn:()=>{if(rnd()<.8){S.res.silver+=20;addRenown(4,'hunting down outlaws');}else{S.hird=Math.max(0,S.hird-4);log('The outlaws ambush your men; 4 are killed.','war');}}},{t:'Ignore them',fn:()=>{S.res.food=Math.max(0,S.res.food-100);}}]));
  ev.push(()=>{S.res.food+=400;showEvent('A whale on the shore','A great whale has stranded on your beach: meat, blubber and bone for everyone. +400 food.',OK);log('A whale strands on your beach: +400 food.','good');});
  if(isSailSeason(d))ev.push(()=>showEvent('A wreck','A storm has driven a merchant ship onto your skerries. Her crew cling to the rocks.',[{t:'Rescue the crew and help them home',sub:'Hospitality is sacred.',fn:()=>{addRenown(4,'rescuing shipwrecked men');const f=pick(Object.keys(S.facs));S.facs[f].rel+=10;}},{t:'Strip the wreck',sub:'Timber and cargo, and no witnesses.',fn:()=>{S.res.timber+=40;S.res.silver+=15;}}]));
- if(year()>=826)ev.push(()=>showEvent('A Christian priest',(SAGA_N===2?'A priest from Miklagarðr arrives with a cross and a book, asking leave to speak to your people about the White Christ.':'A priest from the Franks arrives with a cross and a book, asking leave to speak to your people about the White Christ.'),[{t:'Let him preach',sub:'The Christian powers hear of it with approval. Some of your folk mutter.',fn:()=>{S.facs[S.facs.frank?'frank':'byz'].rel+=15;S.loyalty-=3;}},{t:'Send him away unharmed',fn:()=>{}},{t:'Give him to the gods',sub:'A grim offering. The Christian powers will hear of it.',fn:()=>{S.facs[S.facs.frank?'frank':'byz'].rel-=25;S.loyalty+=3;}}]));
+ if(year()>=826)ev.push(()=>showEvent('A Christian priest',(SAGA_N===2?'A priest from Miklagarðr arrives with a cross and a book, asking leave to speak to your people about the White Christ.':'A priest from the Franks arrives with a cross and a book, asking leave to speak to your people about the White Christ.'),[{t:'Let him preach',sub:'The Christian powers hear of it with approval. Some of your folk mutter.',fn:()=>{S.facs[S.facs.frank?'frank':'byz'].rel+=15;S.loyalty-=3;S.flags.priest=1;}},{t:'Send him away unharmed',fn:()=>{}},{t:'Give him to the gods',sub:'A grim offering. The Christian powers will hear of it.',fn:()=>{S.facs[S.facs.frank?'frank':'byz'].rel-=25;S.loyalty+=3;}}]));
  const near=SETS.filter(s=>S.sets[s.id].own==='ind'&&S.sets[s.id].known&&dist(SG[s.id],SG[S.home])<350);if(near.length)ev.push(()=>{const s=pick(near);showEvent('A neighbour\'s insult',`The chieftain of ${s.name} mocked you at a feast: he says your hall is a byre and your warriors are milkmaids.`,[{t:'Laugh it off',fn:()=>{S.loyalty-=3;}},{t:'Swear vengeance',sub:'Your warriors cheer. There will be blood between you.',fn:()=>{S.sets[s.id].rel-=35;S.loyalty+=6;}},{t:'Send gifts to make peace (20 silver)',dis:S.res.silver<20,fn:()=>{S.res.silver-=20;S.sets[s.id].rel+=20;}}]);});
 softEv=true;try{pick(ev)();}finally{softEv=false;}sideDirty=true;}
 
@@ -2733,7 +2878,7 @@ function pathArr(p){if(!Array.isArray(p))return[];return p.slice(0,3000).map(q=>
 function sanitizeSave(o){if(!o||typeof o!=='object')throw new Error('not a save');const n={};
  n.v=SAVE_VERSION;n.build=BUILD;n.t=num(o.t,0,365*400,90);n.speed=[1,2,4].includes(o.speed)?o.speed:1;n.paused=true;n.home=setId(o.home,'avald');
  const person=p=>({name:str(p&&p.name,30,'Ketil'),nick:str(p&&p.nick,30,''),born:num(p&&p.born,500,1300,770),sex:p&&p.sex==='f'?'f':'m',might:int(p&&p.might,1,5,3),wit:int(p&&p.wit,1,5,3)});
- n.ruler=person(o.ruler);n.spouse=o.spouse&&typeof o.spouse==='object'?{name:str(o.spouse.name,30,'Astrid'),from:facId(o.spouse.from,'')}:null;
+ n.ruler=person(o.ruler);n.ruler.traits=(o.ruler&&Array.isArray(o.ruler.traits)?o.ruler.traits:[]).filter(t=>own(TRAITS,t)).slice(0,8);n.ruler.deeds=sanDeeds(o.ruler&&o.ruler.deeds);n.spouse=o.spouse&&typeof o.spouse==='object'?{name:str(o.spouse.name,30,'Astrid'),from:facId(o.spouse.from,'')}:null;
  n.kids=Array.isArray(o.kids)?o.kids.slice(0,12).map(k=>{const p=person(k);return{name:p.name,born:p.born,sex:p.sex};}):[];n.kin=str(o.kin,60,'your kin');n.generation=int(o.generation,1,99,1);
  n.res={food:num(o.res&&o.res.food,0,1e7,0),silver:num(o.res&&o.res.silver,0,1e7,0),timber:num(o.res&&o.res.timber,0,1e7,0),iron:num(o.res&&o.res.iron,0,1e7,0)};
  for(const k of['pop','thralls','hird','bow','berserk'])n[k]=num(o[k],0,1e5,0);n.pop=Math.max(5,n.pop);n.loyalty=num(o.loyalty,0,100,50);n.renown=num(o.renown,0,1e6,0);n.rankSeen=int(o.rankSeen,0,3,0);
@@ -2742,7 +2887,7 @@ function sanitizeSave(o){if(!o||typeof o!=='object')throw new Error('not a save'
  n.yardJob=o.yardJob&&own(SHIPS,o.yardJob.type)?{type:o.yardJob.type,left:int(o.yardJob.left,0,999,1),name:str(o.yardJob.name,30,'New ship')}:null;
  n.store=goodsObj(o.store);n.swords=num(o.swords,0,1e5,0);
  const fl=Array.isArray(o.fleets)?o.fleets.slice(0,12):[];const fids=new Set();
- n.fleets=fl.map(f=>{const id=int(f&&f.id,1,1e9,0);if(!id||fids.has(id))return null;fids.add(id);const m=f.men||{};return{id,name:str(f.name,40,'Fleet'),x:num(f.x,0,WKM,0),y:num(f.y,0,HKM,0),path:pathArr(f.path),dest:f.dest&&setId(f.dest.set)?{set:f.dest.set}:null,at:setId(f.at,null),men:{hird:int(m.hird,0,1e4,0),bow:int(m.bow,0,1e4,0),bondi:int(m.bondi,0,1e4,0),berserk:int(m.berserk,0,1e4,0)},cargo:goodsObj(f.cargo,1e4),capt:int(f.capt,0,1e9,0)||null,basis:goodsObj(f.basis,1e4),silver:num(f.silver,0,1e7,0),captives:int(f.captives,0,1e4,0),food:0,chief:bool(f.chief),heading:num(f.heading,-10,10,0),chase:null,mission:sanMission(f.mission),casLoot:bool(f.casLoot)?1:0};}).filter(Boolean);
+ n.fleets=fl.map(f=>{const id=int(f&&f.id,1,1e9,0);if(!id||fids.has(id))return null;fids.add(id);const m=f.men||{};return{id,name:str(f.name,40,'Fleet'),x:num(f.x,0,WKM,0),y:num(f.y,0,HKM,0),path:pathArr(f.path),dest:f.dest&&setId(f.dest.set)?{set:f.dest.set}:null,at:setId(f.at,null),men:{hird:int(m.hird,0,1e4,0),bow:int(m.bow,0,1e4,0),bondi:int(m.bondi,0,1e4,0),berserk:int(m.berserk,0,1e4,0)},cargo:goodsObj(f.cargo,1e4),capt:int(f.capt,0,1e9,0)||null,basis:goodsObj(f.basis,1e4),silver:num(f.silver,0,1e7,0),captives:int(f.captives,0,1e4,0),food:0,chief:bool(f.chief),heading:num(f.heading,-10,10,0),chase:null,mission:sanMission(f.mission),casLoot:bool(f.casLoot)?1:0,siege:sanSiege(f.siege)};}).filter(Boolean);
  n.ships=(Array.isArray(o.ships)?o.ships.slice(0,80):[]).map(s=>{if(!s||!own(SHIPS,s.type))return null;const loc=s.loc==='home'?'home':(fids.has(+s.loc)?+s.loc:'home');return{id:int(s.id,1,1e9,1),type:s.type,name:str(s.name,30,'Ship'),hp:num(s.hp,1,100,100),loc};}).filter(Boolean);
  n.fleets=n.fleets.filter(f=>n.ships.some(s=>s.loc===f.id));let chief=false;for(const f of n.fleets){if(f.chief&&chief)f.chief=false;if(f.chief)chief=true;}
  n.ai=(Array.isArray(o.ai)?o.ai.slice(0,50):[]).map(a=>{if(!a||!['trade','raid','war'].includes(a.kind))return null;const fac=a.fac==='sea'?'sea':facId(a.fac,'ind');const r={id:int(a.id,1,1e9,1),kind:a.kind,fac,from:setId(a.from,null),to:setId(a.to,null),src:setId(a.src,null),target:setId(a.target,null),x:num(a.x,0,WKM,0),y:num(a.y,0,HKM,0),path:pathArr(a.path),ships:int(a.ships,1,200,1),men:int(a.men,1,5000,10),value:num(a.value,0,1e5,0),good:own(GOODS,a.good)?a.good:'fur',goods:int(a.goods,0,1e4,0),leader:str(a.leader,40,'Ivar'),met:bool(a.met)};
@@ -2757,8 +2902,8 @@ function sanitizeSave(o){if(!o||typeof o!=='object')throw new Error('not a save'
  n.stats={};for(const k of['raids','raidWins','conquests','battles','battleWins','trades','profit','discovered','captured','voyEast','tribs','poliudie'])n.stats[k]=num(o.stats&&o.stats[k],0,1e9,0);
  n.flags={};if(o.flags&&typeof o.flags==='object')for(const k of Object.keys(o.flags).slice(0,300))if(/^[A-Za-z0-9_]{1,30}$/.test(k)&&k!=='dying'&&k!=='chPending'){const v=o.flags[k];n.flags[k]=typeof v==='number'&&isFinite(v)?v:v===true?1:0;}
  n.hist=(Array.isArray(o.hist)?o.hist.slice(0,80):[]).map(h=>({y:int(h&&h.y,500,1300,800),title:str(h&&h.title,100,''),text:str(h&&h.text,800,'')}));
- n.sagaDone=bool(o.sagaDone);n.settings={autoPauseArrive:o.settings?o.settings.autoPauseArrive!==false:true};
- n.capts=(Array.isArray(o.capts)?o.capts.slice(0,MAX_CAPTS):[]).map(c=>c&&typeof c==='object'?{id:int(c.id,1,1e9,0),name:str(c.name,30,'Ulf'),nick:str(c.nick,30,''),born:num(c.born,500,1300,770),son:bool(c.son),traits:(Array.isArray(c.traits)?c.traits:[]).filter(t=>own(TRAITS,t)).slice(0,3),loy:num(c.loy,0,100,50),xp:num(c.xp,0,1e4,0)}:null).filter(c=>c&&c.id&&c.traits.length);
+ n.sagaDone=bool(o.sagaDone);n.faith=o.faith==='christ'?'christ':'old';n.faithY=int(o.faithY,500,1300,800);n.blot=num(o.blot,-1e6,1e7,-999);n.lastBlotY=int(o.lastBlotY,0,1300,0);n.feuds=sanFeuds(o.feuds);n.settings={autoPauseArrive:o.settings?o.settings.autoPauseArrive!==false:true};
+ n.capts=(Array.isArray(o.capts)?o.capts.slice(0,MAX_CAPTS):[]).map(c=>c&&typeof c==='object'?{id:int(c.id,1,1e9,0),name:str(c.name,30,'Ulf'),nick:str(c.nick,30,''),born:num(c.born,500,1300,770),son:bool(c.son),traits:(Array.isArray(c.traits)?c.traits:[]).filter(t=>own(TRAITS,t)).slice(0,8),loy:num(c.loy,0,100,50),xp:num(c.xp,0,1e4,0),deeds:sanDeeds(c.deeds)}:null).filter(c=>c&&c.id&&c.traits.length);
  const cids=new Set(n.capts.map(c=>c.id));for(const f of n.fleets)if(f.capt&&(!cids.has(f.capt)||f.chief))f.capt=null;for(const id in n.sets){const q=n.sets[id];if(q.stew&&(!cids.has(q.stew)||q.own!=='player'))q.stew=0;}
  n.vet={};for(const k of['hird','bow','berserk','bondi'])n.vet[k]=num(o.vet&&o.vet[k],0,100,0);
  n.rivals={};if(o.rivals&&typeof o.rivals==='object')for(const f of['rv1','rv2']){const R=own(o.rivals,f)&&o.rivals[f];if(!R||typeof R!=='object')continue;n.rivals[f]={name:str(R.name,30,'Hrafn'),nick:str(R.nick,30,''),born:num(R.born,500,1300,760),seat:setId(R.seat,'alrek'),people:str(R.people,40,'Rivals'),alive:bool(R.alive),friend:R.friend&&S0facOk(R.friend)?R.friend:null,wins:int(R.wins,0,1e4,0)};}
