@@ -2814,7 +2814,7 @@ const S2_HIST=[
 const S2_TITLE='Saga II: Gardariki, the River Road';
 function s2Intro(nm){const L=S.flags.legacy?readLegacy():null;return`Spring, ${START_YEAR}. ${nm} holds Aldeigjuborg at the mouth of the Volkhov${L?`, of the line of ${L.kin}, whose ancestor ${L.ruler.name} first brought ships to Lake Ladoga`:''}: eighty folk, a hird of twenty-two, a warship and a trading knarr. Rivers are the roads of this country, and where one river ends, the ships are dragged overland to the next. ${CHAPTERS[0].intro}`;}
 let TS_LEG=true;
-function renderTitle2(){const auto=readSlot('auto');const L=readLegacy();
+function renderTitle2(){const auto=readSlot('auto');const L=readLegacy();if(location.hash==='#continue'&&TERR){history.replaceState(null,'',location.pathname+location.search);if(auto){setTimeout(()=>ACT.tcontinue(),0);}}
  $('tinner').innerHTML=`<a class="homeBtn titleHome" href="index.html">⌂ Home</a><div class="rune">ᚾᛟᚱᚦᛘᛅᚾ · ᛋᛅᚴᛅ</div><h1>Northman Saga</h1><div class="sub">${esc(S2_TITLE)}, 862–945</div>
  ${!TERR?'<p style="text-align:center">Drawing the river roads…</p>':''}
  ${auto?`<div style="text-align:center;margin:10px"><button class="big gold" data-act="tcontinue">Continue: ${esc(str(auto.label,120,''))}</button> <button class="big alt" data-act="tload">Saved games</button></div>`:''}
@@ -3105,10 +3105,11 @@ ACT.totitle=()=>{autosave();closeModal();openTitle();};
 let titleOpen=true,TS_HOME='borre',TS_SEX='m';
 function openTitle(){titleOpen=true;$('title').classList.remove('hidden');renderTitle();if(S)setPaused(true);}
 function closeTitle(){titleOpen=false;$('title').classList.add('hidden');}
-function renderTitle(){if(SAGA_N===2)return renderTitle2();const auto=readSlot('auto');const s2=saga2Unlocked();
+function readOtherAuto(){try{const s=localStorage.getItem('northman-saga2:auto');if(!s||s.length>2e6)return null;const o=JSON.parse(s);return o&&typeof o==='object'?o:null;}catch(e){return null;}}
+function renderTitle(){if(SAGA_N===2)return renderTitle2();let auto=readSlot('auto');const s2=saga2Unlocked();const a2=s2?readOtherAuto():null;let other=false;if(a2&&(!auto||(+a2.savedAt||0)>(+auto.savedAt||0))){auto=Object.assign({},a2,{label:'Saga II · '+str(a2.label,110,'')});other=true;}
  $('tinner').innerHTML=`<a class="homeBtn titleHome" href="index.html">⌂ Home</a><div class="rune">ᚾᛟᚱᚦᛘᛅᚾ · ᛋᛅᚴᛅ</div><h1>Northman Saga</h1><div class="sub">Three hundred years of the Northmen, from the fjords to Miklagarðr</div>
  ${!TERR?'<p style="text-align:center">Drawing the map of the North…</p>':''}
- ${auto?`<div style="text-align:center;margin:10px"><button class="big gold" data-act="tcontinue">Continue: ${esc(str(auto.label,120,''))}</button> <button class="big alt" data-act="tload">Saved games</button></div>`:''}
+ ${auto?`<div style="text-align:center;margin:10px"><button class="big gold" data-act="${other?'tcontinue2':'tcontinue'}">Continue: ${esc(str(auto.label,120,''))}</button> <button class="big alt" data-act="tload">Saved games</button></div>`:''}
  <h3 style="font-family:Cinzel;color:#d4a73a">The Sagas</h3><div class="sagas">${SAGAS.map((s,i)=>{const open=s.on||(i===1&&s2);return`<div class="saga ${open?'':'locked'}" ${i===1&&s2?'data-act="gosaga" data-arg="2" style="cursor:pointer;border-color:#d4a73a"':''}><h3>${esc(s.n)}</h3><div class="yrs">${s.y}</div><div class="small">${esc(s.d)}</div>${i===1?(s2?'<div class="small" style="color:#d4a73a;margin-top:4px"><b>Unlocked. Click to begin Saga II.</b></div>':'<div class="small" style="margin-top:4px"><i>Complete Saga I to unlock.</i></div>'):''}</div>`;}).join('')}</div>
  <h3 style="font-family:Cinzel;color:#d4a73a">Begin Saga I: The Northlands, spring 793</h3><p class="small" style="color:#c9b993">Choose where your kin hold their hall.</p>
  <div class="homes">${Object.keys(HOMES).map(k=>`<div class="home ${TS_HOME===k?'on':''}" data-act="thome" data-arg="${k}"><h4>${esc(HOMES[k].t)}</h4><div class="small">${esc(HOMES[k].d)}</div><div class="small" style="margin-top:4px"><b>${esc(HOMES[k].perk)}</b></div></div>`).join('')}</div>
@@ -3120,6 +3121,7 @@ ACT.thome=k=>{TS_HOME=k;const nm=$('tname')&&$('tname').value;renderTitle();if(n
 ACT.tsex=k=>{TS_SEX=k;renderTitle();};
 ACT.tstart=()=>{const nm=($('tname').value||'').trim().slice(0,24)||(TS_SEX==='m'?'Ketil':'Ragnhild');newGame({home:TS_HOME,name:nm,sex:TS_SEX});lastDay=Math.floor(S.t);closeTitle();setPaused(true);updateSpeedBtns();
  queueEvent(()=>showEvent('Saga I: The Northlands',`Spring, ${START_YEAR}. ${nm} has taken the high seat of a small hall at ${SET[TS_HOME].name}. Sixty folk, fifteen sworn warriors and one ship. Last winter was hard, and this year's stores will not last until the next. ${CHAPTERS[0].intro}`,[{t:'Begin',sub:'Tip: open the Hall to see your buildings and warband, then Muster a fleet.'}]));};
+ACT.tcontinue2=()=>{location.href=location.pathname+'?saga=2#continue';};
 ACT.tcontinue=()=>{const o=readSlot('auto');if(!o)return;try{loadState(o);}catch(e){toast('The autosave could not be read.');}};
 ACT.tload=()=>{const rows=['auto','1','2','3'].map(k=>[k,readSlot(k)]).filter(x=>x[1]);$('tinner').insertAdjacentHTML('beforeend',`<div class="card" style="max-width:600px;margin:10px auto">${rows.map(([k,o])=>`<div class="between"><span>${k==='auto'?'Autosave':'Slot '+k}: ${esc(str(o.label,120,''))}</span><button class="sm" data-act="tloadk" data-arg="${k}">Load</button></div>`).join('')}</div>`);};
 ACT.tloadk=k=>{const o=readSlot(k);if(o)try{loadState(o);}catch(e){toast('That save could not be read.');}};
