@@ -900,7 +900,7 @@ function holdings(){return SETS.filter(s=>s.id!==S.home&&S.sets[s.id].own==='pla
 function rankFor(ren,h){let r=0;RANKS.forEach((R,i)=>{if(ren>=R.ren&&h>=R.hold)r=i;});return r;}
 const rank=()=>rankFor(S.renown,holdings().length);
 const hirdCap=()=>[0,20,40,70][S.bld.hall]+RANKS[rank()].hird+specHird()+hallsN()*HALL2.hird;
-function totalMen(type){let n=type==='bondi'?0:(S[type]||0);for(const f of S.fleets)n+=f.men[type]||0;if(type==='hird')for(const id in S.sets)n+=S.sets[id].gar||0;return n;}
+function totalMen(type){let n=type==='bondi'?0:(S[type]||0);for(const f of S.fleets)n+=f.men[type]||0;if(type==='hird'){for(const id in S.sets)n+=S.sets[id].gar||0;if(S.poli)n+=S.poli.men||0;}return n;}
 function mouths(){let m=S.pop+S.thralls+S.hird+S.bow+S.berserk;for(const f of S.fleets)m+=fleetMen(f)+(f.captives||0);return m;}
 const armsBonus=()=>[0,.08,.16,.25][S.bld.smith]+Math.min(.15,S.swords/Math.max(10,totalMen('hird'))*.15);
 function addRenown(n,why){S.renown=Math.max(0,S.renown+n);if(why&&n)log(`${n>0?'+':''}${Math.round(n)} renown: ${why}`,n>0?'good':'war');checkRank();}
@@ -922,7 +922,7 @@ function dayTick(){
  const up=totalMen('hird')*UPKEEP.hird+totalMen('bow')*UPKEEP.bow+totalMen('berserk')*UPKEEP.berserk;S.res.silver-=up;
  if(S.res.silver<0){S.res.silver=0;S.loyalty-=.6;if(d%15===0)log('Your hird grumbles: there is no silver left for rings and gifts.','war');}
  if(S.res.food<0){S.res.food=0;const lost=rnd()<S.pop*.0025?1:0;S.pop=Math.max(5,S.pop-lost);S.loyalty-=.5;if(d%7===0){log('Hunger stalks your hall. Folk are leaving or dying.','war');toast('Your people are starving! Raid, trade or buy grain.');}}
- else if(S.res.food>mouths()*4&&S.pop<popCap())S.pop+=S.pop*.0013*(1+S.renown/600)+(rnd()<.07?1:0);
+ else if(S.res.food>mouths()*4&&S.pop<popCap())S.pop+=S.pop*.0009*(1+S.renown/900)+(rnd()<.05?1:0);
  if(S.pop>popCap())S.pop-=(S.pop-popCap())*.01;
  if(S.res.silver>0&&S.res.food>0)S.loyalty+=(58-S.loyalty)*.004;
  S.loyalty=clamp(S.loyalty,0,100);
@@ -934,7 +934,7 @@ function dayTick(){
  if(!season)for(const f of S.fleets){if(!f.path||!f.path.length)continue;const gale=has(fleetLeader(f),'seafarer')?.012:.025;for(const sh of fleetShips(f)){if(rnd()<gale){sh.hp-=ri(20,55);if(sh.hp<=0){shipLost(f,sh,'foundered in a winter gale');}else log(`A winter gale batters the ${sh.name}.`,'war');}}}
  // repairs
  for(const sh of S.ships){if(sh.hp<100){const f=sh.loc==='home'?null:fleetById(sh.loc);if(sh.loc==='home'||(f&&(f.at===S.home||isHall2(f.at)||(f.at&&S.sets[f.at].own==='player'&&hasSpec(f.at,'sheds')))))sh.hp=Math.min(100,sh.hp+3);}}
- if(SAGA_N===2)riverDaily();missionDaily();siegeDaily();hall2Daily();if(d===DOY.harvest)harvest();
+ if(SAGA_N===2)riverDaily();sellExcessThralls();missionDaily();siegeDaily();hall2Daily();raidSiegeDaily();if(d===DOY.harvest)harvest();
  if(d===DOY.midsummer)queueEvent(evThing);
  if(d===DOY.winterNights)queueEvent(evWinterNights);
  if(d===DOY.yule)queueEvent(evYule);
@@ -1001,7 +1001,7 @@ function arrive(f,id){sideDirty=true;if(f.mission&&id!==S.home){missionArrive(f,
 function unloadHome(f,where){const parts=[];if(f.casLoot){S.flags.casHome=1;f.casLoot=0;}if(f.silver){S.res.silver+=f.silver;parts.push(`${Math.round(f.silver)} silver`);f.silver=0;}
  for(const g in f.cargo){const q=f.cargo[g];if(!q)continue;if(GOODS[g].food){S.res.food+=q*GOODS[g].food;parts.push(`${q*GOODS[g].food} food`);}else if(g==='iron'){S.res.iron+=q;parts.push(`${q} iron`);}else if(g==='timber'){S.res.timber+=q*5;parts.push(`${q*5} timber`);}else if(g==='swords'){S.swords+=q;parts.push(`${q} swords for the hird`);}else{S.store[g]=(S.store[g]||0)+q;parts.push(`${q} ${GOODS[g].n.toLowerCase()}`);}}
  f.cargo={};if(f.food){S.res.food+=f.food;parts.push(`${Math.round(f.food)} food`);f.food=0;}
- if(f.captives){S.thralls+=f.captives;parts.push(`${f.captives} captives as thralls`);f.captives=0;}
+ if(f.captives){S.thralls+=f.captives;parts.push(`${f.captives} captives as thralls`);f.captives=0;sellExcessThralls();}
  if(f.men.bondi){S.pop+=f.men.bondi;f.men.bondi=0;}
  log(`${f.name} ${where?'unloads at':'returns to'} ${SET[where||S.home].name}${parts.length?' bringing '+parts.join(', '):''}.`,'good');if(parts.length)toast(`${f.name} is home: ${parts.join(', ')}.`);
  if(f.chief&&!S.flags.toldDock){S.flags.toldDock=1;}}
@@ -1026,10 +1026,10 @@ function aiRaidCheck(){if(year()===START_YEAR&&doy()<150)return;let n=0;const ca
  if(n<cap&&(SAGA_N===2||year()>=794)&&rnd()<.22+holdings().length*.02)launchRaid('sea');}
 function launchRaid(f,srcId){const targets=[S.home,...holdings()];let best=null,bd=1e9,src=null;
  if(f==='sea'){const tgt=pick(targets);const tg=SG[tgt].dock;for(let k=0;k<30;k++){const ang=rnd()*6.28,r=250+rnd()*200;const x=tg.x+Math.cos(ang)*r,y=tg.y+Math.sin(ang)*r;const c=cellAt(x,y);if(c<0||!NAV[c])continue;const p=findPath(x,y,tg.x,tg.y);if(!p)continue;
-   if(S.ai.some(a=>a.kind==='raid'&&a.target===tgt))return false;const men=Math.round(clamp(setDefense(tgt)*(.45+rnd()*.55),18,160));S.ai.push({id:S.nextId++,kind:'raid',fac:'sea',src:null,target:tgt,x,y,path:p,ships:Math.ceil(men/32),men,leader:pick(NAMES_M)+' '+pick(NICK)});return true;}return false;}
+   if(S.ai.some(a=>a.kind==='raid'&&a.target===tgt))return false;const men=Math.round(clamp(raidSizeDef(tgt)*(.45+rnd()*.55),18,160));S.ai.push({id:S.nextId++,kind:'raid',fac:'sea',src:null,target:tgt,x,y,path:p,ships:Math.ceil(men/32),men,leader:pick(NAMES_M)+' '+pick(NICK)});return true;}return false;}
  const srcs=srcId?[srcId]:SETS.filter(s=>S.sets[s.id].own===f).map(s=>s.id);
  for(const s of srcs)for(const t of targets){if(S.ai.some(a=>a.kind==='raid'&&a.target===t))continue;const d=dist(SG[s].dock,SG[t].dock)*(t===S.home?1.15:1);if(d<bd){bd=d;best=t;src=s;}}
- if(!best||bd>1000)return false;const pw=f==='ind'?S.sets[src].men:facPower(f);const men=Math.round(Math.min(pw*.45,Math.max(20,setDefense(best)*(.5+rnd()*.6))));if(men<15)return false;const help=coalitionHelp(f);
+ if(!best||bd>1000)return false;const pw=f==='ind'?S.sets[src].men:facPower(f);const men=Math.round(Math.min(pw*.45,Math.max(20,raidSizeDef(best)*(.5+rnd()*.6))));if(men<15)return false;const help=coalitionHelp(f);
  const a=SG[src].dock,b=SG[best].dock;const p=findPath(a.x,a.y,b.x,b.y);if(!p)return false;
  S.ai.push({id:S.nextId++,kind:'raid',fac:f==='ind'?'ind':f,src,target:best,x:a.x,y:a.y,path:p,ships:Math.ceil((men+help)/32),men:men+help});
  if(f==='ind')S.sets[src].men-=Math.round(men*.6);
@@ -1038,7 +1038,8 @@ function launchRaid(f,srcId){const targets=[S.home,...holdings()];let best=null,
 function raidName(a){return a.fac==='sea'?`the sea-king ${a.leader}`:a.fac==='ind'?`men of ${SET[a.src].name}`:`the ${FACS[a.fac].n}`;}
 function raidArrive(a){const id=a.target;const st=S.sets[id];if(st.own!=='player')return;
  if(id===S.home){setPaused(true);queueEvent(()=>evHomeRaided(a));return;}
- const D=setDefense(id),A=a.men*(a.fac==='frank'?1.3:1);const pw=D/(D+A*1.05);
+ if(!a.besiege&&holdFortified(id)){raidSiegeStart(a);return;}
+ const D=setDefense(id),A=a.men*(a.fac==='frank'?1.3:1);const pw=D/(D+A*(a.besiege?.8:1.05));
  if(rnd()<pw){st.gar=Math.max(0,st.gar-Math.round(st.gar*(.1+rnd()*.25)));log(`${raidName(a)} fell on ${SET[id].name}, but your people drove them back to their ships.`,'good');addRenown(3,'a holding held');}
  else{const newOwn=a.fac==='sea'?'ind':a.fac;st.own=newOwn;st.trib=false;st.gar=0;st.men=Math.round(a.men*.6);st.wealth*=.6;if(newOwn==='ind')st.rel=-50;log(`${raidName(a)} took ${SET[id].name}! Your garrison is slain or scattered.`,'war');toast(`${SET[id].name} has fallen to ${raidName(a)}.`);addRenown(-10,`the loss of ${SET[id].name}`);
   if(S.facs[newOwn])S.facs[newOwn].griev=Math.max(0,S.facs[newOwn].griev-1);}}
@@ -1139,8 +1140,8 @@ function selCard(){if(SEL&&SEL.t==='set'&&!SEL_INLINE)return'';if(!SEL)return`<d
  if(SEL.t==='set'){const s=SET[SEL.id],st=S.sets[s.id];if(!s)return'';const f=SEL.prevFleet?fleetById(SEL.prevFleet):null;
   if(!st.known)return`<div class="card"><h3>${esc(s.name)}?</h3><p class="small">Known only from traders' tales: ${esc(KIND_N[s.kind]).toLowerCase()} of the ${esc(FACS[s.fac].people)}. Sail there to learn more.</p>${sailBtns(s.id)}</div>`;
   const ownr=st.own==='player'?'player':intel(s.id).own;const isHome=s.id===S.home;let h=`<div class="card"><img class="townpic${S.t-st.raided<200?' raided':''}" alt="" src="${townPic(s.id)}"><h3>${esc(s.name)}</h3>${townStats(s.id)}<div class="small">${esc(KIND_N[s.kind])} · ${isHome?'your home':ownr==='player'?(st.trib?'pays you tribute':'your holding'):esc(FACS[ownr].n)}${ownr!=='player'&&ownr!=='ind'?' · '+esc(facRuler(ownr)):''}</div>`;
-  if(isHome)h+=`<p class="small">${Math.round(S.pop)} free folk, ${S.thralls} thralls. Defence strength about ${Math.round(homeDefense())}.</p><button class="sm" data-act="hall">Open hall</button>`;
-  else if(ownr==='player')h+=`<p class="small">${st.trib?'Tributary: pays half its yield each autumn; keeps its own chief.':`Garrison: ${st.gar} hirdmen and local levy.`} Wealth ${Math.round(st.wealth*100)}%.</p>`;
+  if(isHome)h+=`<p class="small">${Math.round(S.pop)} free folk, ${S.thralls}/${thrallCap()} thralls. Defence strength about ${Math.round(homeDefense())}.</p><button class="sm" data-act="hall">Open hall</button>`;
+  else if(ownr==='player')h+=`<p class="small">${st.trib?'Tributary: pays half its yield each autumn; keeps its own chief.':`Garrison: ${st.gar} hirdmen and local levy.`} Wealth ${Math.round(st.wealth*100)}%.</p>${isHall2(s.id)?`<button class="sm" data-act="cityhall" data-arg="${s.id}">Open hall</button>`:''}`;
   else{const r=relOf(s.id);h+=`<p class="small">Mood toward you: <b>${relWord(r)}</b> (${Math.round(r)}). Fighting men: ${intelMen(s.id)}. Wealth: ${intelWealth(s.id)}.${S.t-st.raided<365?' Raided this past year.':''}${SG[s.id].inland>12?` Lies ${Math.round(SG[s.id].inland)} km inland: a march gives warning.`:''}</p>${sightNote(s.id)}`;}
   h+=`<p class="small"><i>${esc(s.note)}</i></p>${isHome?'':sailBtns(s.id)}</div>`;return h;}
  if(SEL.t==='fleet'){const f=fleetById(SEL.id);if(!f)return'';const sh=fleetShips(f);
@@ -1168,7 +1169,7 @@ ACT.hall=a=>{if(a)hallTab=a;showModal(hallHTML());};
 ACT.htab=a=>{hallTab=a;$('mbox').innerHTML=hallHTML();};
 function rerenderHall(){if(modalOpen&&$('hallbox'))$('mbox').innerHTML=hallHTML();sideDirty=true;}
 function hallHTML(){const tabs=[['bld','Buildings'],['war','Warband'],['ships','Shipyard'],['store','Storehouse'],['kin','Kin'],['hold','Holdings']];if(SAGA_N===2)tabs.push(['trib','Tribute round']);tabs.push(['gods','Gods'],['feud','Feuds'+((S.feuds||[]).length?' ('+S.feuds.length+')':'')]);
- let h=`<div id="hallbox"><button class="x" data-act="close">✕</button><h2>The hall at ${esc(SET[S.home].name)}</h2><div class="small">${Math.round(S.pop)}/${popCap()} free folk · ${S.thralls} thralls · food ${Math.round(S.res.food)} · silver ${Math.round(S.res.silver)} · timber ${Math.round(S.res.timber)} · iron ${Math.round(S.res.iron)}</div><div class="tabs">${tabs.map(([k,n])=>`<button class="${hallTab===k?'on':''}" data-act="htab" data-arg="${k}">${n}</button>`).join('')}</div>`;
+ let h=`<div id="hallbox"><button class="x" data-act="close">✕</button><h2>The hall at ${esc(SET[S.home].name)}</h2><div class="small">${Math.round(S.pop)}/${popCap()} free folk · ${S.thralls}/${thrallCap()} thralls · food ${Math.round(S.res.food)} · silver ${Math.round(S.res.silver)} · timber ${Math.round(S.res.timber)} · iron ${Math.round(S.res.iron)}</div><div class="tabs">${tabs.map(([k,n])=>`<button class="${hallTab===k?'on':''}" data-act="htab" data-arg="${k}">${n}</button>`).join('')}</div>`;
  if(hallTab==='bld'){h+=S.building?`<p class="story">Builders are at work on the ${esc(BLD[S.building.k].n)}: ${S.building.left} days left.</p>`:'<p class="small">One building project at a time. Timber comes from your woodlot; silver from trade, tribute and plunder.</p>';
   h+=`<div class="grid3">${BLD_ORDER.map(k=>{const B=BLD[k],l=S.bld[k],nx=l<B.max?B.cost[l+1]:null;const rk=nx&&nx.rank&&rank()<nx.rank;return`<div class="bld"><h4>${esc(B.n)} <span class="lv">level ${l}/${B.max}</span></h4><div class="small">${esc(B.eff(l))}</div>${nx?`<div class="small" style="margin-top:3px">Next: ${esc(B.eff(l+1))}<br><b>${esc(costStr(nx))}</b>${rk?`<br><i>needs rank ${RANKS[nx.rank].n}</i>`:''}</div><button class="sm" data-act="build" data-arg="${k}" ${S.building||!canAfford(nx)||rk?'disabled':''}>${l?'Improve':'Build'}</button>`:'<div class="small"><i>Fully built</i></div>'}</div>`;}).join('')}</div>`;}
  if(hallTab==='war'){const cap=hirdCap();h+=`<p class="small">Warriors are chosen from your free folk and given arms and rings. Hird cap: <b>${totalMen('hird')}/${cap}</b> (longhouse and rank). Each costs silver to keep: hirdmen about 5 a year, bowmen 2, berserkers 8. Loyalty: <b>${Math.round(S.loyalty)}</b>. <b>Veterans:</b> every raid your warriors survive makes them better (★ up to ★★★: harder-hitting, tougher, steadier); fresh recruits dilute it. Berserkers: up to ${berserkCap()} (more with rank and a great hof).</p><p class="small" style="background:#0000000f;padding:4px 6px;border-radius:4px">Hirdmen you could recruit right now: <b>${Math.max(0,Math.min(hirdCap()-totalMen('hird'),Math.floor(S.res.silver/8),Math.floor(S.res.iron),Math.floor(S.pop-15)))}</b>. Limits: room in the hird ${Math.max(0,hirdCap()-totalMen('hird'))} · silver for ${Math.floor(S.res.silver/8)} · iron for ${Math.floor(S.res.iron)} · spare folk ${Math.max(0,Math.floor(S.pop-15))}. Men away in fleets and garrisons count toward the cap.</p>
@@ -1253,7 +1254,7 @@ ACT.felaunch=()=>{let f=FE.fid?fleetById(FE.fid):null;const g=SG[S.home].dock;
  SEL={t:'fleet',id:f.id};FE=null;closeModal();if(f.mission){toast(`${f.name} sails on ${MISSIONS[mk].n.toLowerCase()} orders for ${missionDays()} days.`);log(`${f.name} puts to sea on ${MISSIONS[mk].n.toLowerCase()} orders.`);if(S.paused)setPaused(false);missionTick(f);}else toast(`${f.name} is ready. Tap a place on the map, then "Send a fleet".`);};
 
 /* ================= ARRIVAL ================= */
-function openArrival(f,id){const s=SET[id],st=S.sets[id];st.known=true;const r=relOf(id);let h=`<button class="x" data-act="close">✕</button><h2>${esc(f.name)} at ${esc(s.name)}</h2>`;
+function openArrival(f,id){CITYHALL=null;const s=SET[id],st=S.sets[id];st.known=true;const r=relOf(id);let h=`<button class="x" data-act="close">✕</button><h2>${esc(f.name)} at ${esc(s.name)}</h2>`;
  if(st.own==='player'){h+=`<p>${esc(s.name)} is ${st.trib?'your tributary':'your holding'}.</p>`;
   if(!st.trib)h+=`<h3>Garrison: ${st.gar} hirdmen <span class="small">(at least ${minGar(id)} must stay)</span></h3><p class="small">A garrison keeps the place loyal and guards it against raiders. Hirdmen left here are still paid from your treasury.</p><div class="row"><button data-act="gar" data-arg="${f.id}:${id}:5" ${f.men.hird<5?'disabled':''}>Leave 5 hirdmen</button><button data-act="gar" data-arg="${f.id}:${id}:-5" ${st.gar-5<minGar(id)||fleetMen(f)+5>fleetSeats(f)?'disabled':''}>Take 5 aboard</button></div>`;
   if(st.trib)h+=`<h3>Tributary</h3><p class="small">Their own chief rules and pays you half the yield. Leave a garrison to rule it directly: full yield and plots you can develop, but you must defend it.</p><div class="row">${[5,10,20].filter(n=>n>=minGar(id)).map(n=>`<button data-act="directrule" data-arg="${f.id}:${id}:${n}" ${f.men.hird<n?'disabled':''}>Rule directly (leave ${n} hirdmen)</button>`).join('')}</div>`;
@@ -1416,7 +1417,7 @@ const specOf=id=>(S.sets[id]&&S.sets[id].spec)||[];
 const hasSpec=(id,k)=>specOf(id).includes(k);
 function specSlots(id){return S.sets[id].trib?0:SET[id].size;}
 function holdYield(id){const s=SET[id],st=S.sets[id];const stew=captById(st.stew);let m=(st.trib?(SAGA_N===2?0:.5):1)*st.wealth*(st.fief?.5:1)*(stew&&!st.fief?1.15+(has(stew,'wise')?.25:0):1);
- const food=s.size*350*m*(hasSpec(id,'fields')?1.6:1);const silver=s.size*20*(s.kind==='market'?2.5:1)*m*(hasSpec(id,'post')?(s.kind==='market'?2.6:1.8):1);const timber=(st.trib?0:s.size*30)+(hasSpec(id,'sheds')?40:0);return{food,silver,timber};}
+ const food=s.size*350*(st.trib&&SAGA_N===2?.3*st.wealth*(st.fief?.5:1):m)*(hasSpec(id,'fields')?1.6:1);const silver=s.size*20*(s.kind==='market'?2.5:1)*m*(hasSpec(id,'post')?(s.kind==='market'?2.6:1.8):1);const timber=(st.trib?0:s.size*30)+(hasSpec(id,'sheds')?40:0);return{food,silver,timber};}
 function holdDefMult(id){const st=S.sets[id];const stew=captById(st.stew);return(hasSpec(id,'fort')?1.6:1)*(stew?1.25+((has(stew,'bold')||has(stew,'fierce'))?.1:0):1);}
 const specHird=()=>holdings().reduce((a,id)=>a+(hasSpec(id,'muster')?6*SET[id].size:0),0);
 ACT.specpick=id=>{const st=S.sets[id];if(!st||st.own!=='player'||st.trib)return;const used=specOf(id);const free=specSlots(id)-used.length;
@@ -1542,23 +1543,23 @@ function evRapidsAmbush(f){if(!fleetById(f.id))return;const y=year();const who=y
 const POLI=[{n:'Light',f:.6,anger:-1,d:'Take little. The tribes are content and grow loyal.'},{n:'Customary',f:1,anger:1,d:'The usual due. Some grumbling.'},{n:'Heavy',f:1.6,anger:2,d:'Strip them. Rich furs, and lasting anger; the Drevlians may not stand for it.'}];
 const tribPlaces=()=>holdings().filter(id=>S.sets[id].trib);
 const isPoliSeason=()=>{const d=doy();return d>=305||d<45;};
-function poliYield(id,lv){const s=SET[id],f=POLI[lv].f;return{fur:Math.round(s.size*6*f),wax:Math.round(s.size*3*f),silver:Math.round(s.size*8*f)};}
-function poliudieHTML(){const T=tribPlaces();let h=`<p class="small">Each winter, when the rivers freeze, the prince and his hird ride round the tributary peoples to collect furs, wax and silver, as the princes of the Rus did. Tributaries pay nothing at harvest in this saga: this round is how you collect. The round takes about 45 days, and the men you take are away from home.</p>`;
+function poliYield(id,lv){const s=SET[id],f=POLI[lv].f;return{fur:Math.round(s.size*6*f),wax:Math.round(s.size*3*f),silver:Math.round(s.size*8*f),food:Math.round(s.size*120*f*(s.prod.includes('grain')?1.4:1))};}
+function poliudieHTML(){const T=tribPlaces();let h=`<p class="small">Each winter, when the rivers freeze, the prince and his hird ride round the tributary peoples to collect furs, wax, silver and grain, as the princes of the Rus did. Tributaries send only a little grain at harvest in this saga: this round is how you collect most of what they owe. The round takes about 45 days, and the men you take are away from home.</p>`;
  if(S.poli)return h+`<p class="story">Your tribute round is under way with ${S.poli.men} men, collecting at the ${POLI[S.poli.level].n.toLowerCase()} rate. It ends about ${esc(dateStr(S.poli.end))}.</p>`;
  if(!T.length)return h+'<p><i>No one pays you tribute yet. Defeat a place and choose "Make them swear tribute", or go ashore at a tributary to make one.</i></p>';
- h+=`<table class="t"><tr><th>Tributary</th><th>People</th><th>Mood</th><th>At the customary rate</th></tr>${T.map(id=>{const y=poliYield(id,1),g=S.sets[id].grumble||0;return`<tr><td>${esc(SET[id].name)}</td><td class="small">${esc(FACS[SET[id].fac]?FACS[SET[id].fac].n:'')}</td><td class="small">${g>=3?'<b style="color:#9b2a1a">near revolt</b>':g>=2?'resentful':g>=1?'grumbling':'content'}</td><td class="small">${y.fur} furs, ${y.wax} wax, ${y.silver} silver</td></tr>`;}).join('')}</table>`;
+ h+=`<table class="t"><tr><th>Tributary</th><th>People</th><th>Mood</th><th>At the customary rate</th></tr>${T.map(id=>{const y=poliYield(id,1),g=S.sets[id].grumble||0;return`<tr><td>${esc(SET[id].name)}</td><td class="small">${esc(FACS[SET[id].fac]?FACS[SET[id].fac].n:'')}</td><td class="small">${g>=3?'<b style="color:#9b2a1a">near revolt</b>':g>=2?'resentful':g>=1?'grumbling':'content'}</td><td class="small">${y.fur} furs, ${y.wax} wax, ${y.silver} silver, ${y.food} grain</td></tr>`;}).join('')}</table>`;
  const okSeason=isPoliSeason(),men=Math.min(S.hird,60);
  if(!okSeason)return h+`<p><i>The round can only start between November and mid-February, when the rivers are frozen roads.</i></p>`;
  if(S.hird<20)return h+`<p><i>You need at least 20 hirdmen at home to make the round.</i></p>`;
  return h+`<h3>Set out (${men} hirdmen will ride with you)</h3>${POLI.map((L,i)=>`<button class="choice ${i===2?'red':''}" data-act="poligo" data-arg="${i}">${L.n} tribute<small>${esc(L.d)}</small></button>`).join('')}`;}
 ACT.poligo=a=>{const lv=+a;if(S.poli||!isPoliSeason()||S.hird<20||!POLI[lv])return;const men=Math.min(S.hird,60);S.hird-=men;S.poli={end:S.t+45,level:lv,men};log(`${rulerName(S.ruler)} sets out on the winter tribute round with ${men} hirdmen (${POLI[lv].n.toLowerCase()} rate).`,'good');toast('The tribute round has begun.');rerenderHall();};
-function finishPoliudie(){const P=S.poli;S.poli=null;const L=POLI[P.level];let fur=0,wax=0,sil=0,lost=0;const notes=[];let drevAmbush=false;
- for(const id of tribPlaces()){const y=poliYield(id,P.level);fur+=y.fur;wax+=y.wax;sil+=y.silver;const st=S.sets[id];st.grumble=Math.max(0,(st.grumble||0)+L.anger);
+function finishPoliudie(){const P=S.poli;S.poli=null;const L=POLI[P.level];let fur=0,wax=0,sil=0,food=0,lost=0;const notes=[];let drevAmbush=false;
+ for(const id of tribPlaces()){const y=poliYield(id,P.level);fur+=y.fur;wax+=y.wax;sil+=y.silver;food+=y.food;const st=S.sets[id];st.grumble=Math.max(0,(st.grumble||0)+L.anger);
   if(SET[id].fac==='drev'&&P.level===2&&rnd()<.4)drevAmbush=true;
   if(st.grumble>=3&&rnd()<.35){st.own=SET[id].fac==='ind'?'ind':SET[id].fac;st.trib=false;st.rel=-40;st.grumble=0;if(S.facs[st.own])S.facs[st.own].griev++;notes.push(`${SET[id].name} refuses to pay and throws off your lordship`);}}
- S.store.fur=(S.store.fur||0)+fur;S.store.wax=(S.store.wax||0)+wax;S.res.silver+=sil;S.stats.poliudie=(S.stats.poliudie||0)+1;
+ S.res.food+=food;S.store.fur=(S.store.fur||0)+fur;S.store.wax=(S.store.wax||0)+wax;S.res.silver+=sil;S.stats.poliudie=(S.stats.poliudie||0)+1;
  let men=P.men;if(drevAmbush){lost=Math.round(men*(.25+rnd()*.3));men-=lost;}S.hird+=men;
- log(`The tribute round is over: ${fur} furs, ${wax} wax and ${sil} silver.${notes.length?' '+notes.join('. ')+'.':''}`,'good');toast(`Tribute gathered: ${fur} furs, ${wax} wax, ${sil} silver.`);
+ log(`The tribute round is over: ${food} grain, ${fur} furs, ${wax} wax and ${sil} silver.${notes.length?' '+notes.join('. ')+'.':''}`,'good');toast(`Tribute gathered: ${food} grain, ${fur} furs, ${wax} wax, ${sil} silver.`);
  if(drevAmbush)queueEvent(()=>{const dies=P.men<35&&rnd()<.5;showEvent('The Drevlians strike','On the way home, the Drevlians come out of the forest. Their elders had decided that a lord who keeps coming back for more than his due is a wolf at the fold, and a wolf must be stopped. '+(dies?'Your lord falls among the trees.':`You cut your way out, leaving ${lost} hirdmen dead.`),OK);if(dies)rulerDies('was killed by the Drevlians on the tribute round');});
  sideDirty=true;}
 function riverDaily(){s2Daily();if(S.poli&&S.t>=S.poli.end)finishPoliudie();}
@@ -1842,15 +1843,59 @@ function h2Room(f,k){const seats=fleetSeats(f)-fleetMen(f);let cap=k==='hird'?hi
  const c=RECRUIT[k];if(c){cap=Math.min(cap,Math.floor(S.res.silver/c.silver),c.iron?Math.floor(S.res.iron/c.iron):999,Math.floor(S.pop-15));}return Math.max(0,Math.min(seats,cap));}
 ACT.h2rec=a=>{const[fid,k,n0]=a.split(':');const f=fleetById(+fid);if(!f||!isHall2(f.at))return;const n=Math.min(+n0,h2Room(f,k));
  if(n<=0){toast(fleetSeats(f)<=fleetMen(f)?'No free seats in this fleet.':k==='bondi'?'Too few free folk: 25 must stay to work the land.':'You cannot raise more of these now (cap, silver, iron or folk).');return;}
- const c=RECRUIT[k];if(c){S.res.silver-=c.silver*n;S.res.iron-=(c.iron||0)*n;const old=totalMen(k);S.vet[k]=(S.vet[k]||0)*old/Math.max(1,old+n);}S.pop-=n;f.men[k]=(f.men[k]||0)+n;sideDirty=true;openArrival(f,f.at);};
+ const c=RECRUIT[k];if(c){S.res.silver-=c.silver*n;S.res.iron-=(c.iron||0)*n;const old=totalMen(k);S.vet[k]=(S.vet[k]||0)*old/Math.max(1,old+n);}S.pop-=n;f.men[k]=(f.men[k]||0)+n;sideDirty=true;if(CITYHALL===f.at)showModal(cityHallHTML(f.at));else openArrival(f,f.at);};
 function hall2ArrivalHTML(f,id){if(isHall2(id)){const row=k=>{const r=h2Room(f,k);const c=RECRUIT[k];return`<tr><td><b>${UT[k].n}</b> <span class="small">${c?c.silver+' silver'+(c.iron?', 1 iron':''):'free folk'} each</span></td><td>${[5,10].map(n=>`<button class="sm" data-act="h2rec" data-arg="${f.id}:${k}:${n}" ${r>0?'':'disabled'}>+${Math.min(n,r)||n}</button>`).join(' ')} <span class="small">room for ${r}</span></td></tr>`;};
-  return`<h3>Your hall at ${esc(SET[id].name)}</h3><p class="small">Plunder is unloaded into your stores here and damaged ships are repaired in the harbour. Raise warriors straight into ${esc(f.name)} (${fleetMen(f)}/${fleetSeats(f)} seats). Hird ${totalMen('hird')}/${hirdCap()}.</p><table class="t">${['hird','berserk','bow','bondi'].map(row).join('')}</table><div class="row"><button class="sm alt" data-act="hall" data-arg="war">Open the hall</button></div>`;}
+  return`<h3>Your hall at ${esc(SET[id].name)}</h3><p class="small">Plunder is unloaded into your stores here and damaged ships are repaired in the harbour. Raise warriors straight into ${esc(f.name)} (${fleetMen(f)}/${fleetSeats(f)} seats). Hird ${totalMen('hird')}/${hirdCap()}.</p><table class="t">${['hird','berserk','bow','bondi'].map(row).join('')}</table><div class="row"><button class="sm alt" data-act="cityhall" data-arg="${id}">Open the hall</button></div>`;}
  if(!hall2Eligible(id))return'';if(S.seat2Build&&S.seat2Build.id===id)return`<h3>Great hall</h3><p class="small">Your builders are raising a hall here: ${S.seat2Build.left} days left.</p>`;const why=hall2Why(id);const c=hall2Cost();
  return`<h3>Great hall</h3><p class="small">Raise a great hall here: fleets unload and repair here, you can raise warriors here, and the realm keeps ${HALL2.pop} more folk and ${HALL2.hird} more hirdmen. The town is also harder to take. Each hall you build costs more than the last.</p><div class="row"><button class="gold" data-act="hall2build" data-arg="${id}" ${why?'disabled':''}>Build a hall (${c.silver} silver, ${c.timber} timber, ${HALL2.days} days)</button></div>${why?`<p class="small">${esc(why)}</p>`:''}`;}
 // goals that ask for a great fleet grow with the realm: each hall adds a war-ship and more men
 function needShips(base){return base+hallsN();}
 function needMen(base,per){return base+(per||40)*hallsN();}
 function sanSeat2(n,o){const L=Array.isArray(o.halls2)?o.halls2:(o.seat2?[o.seat2]:[]);n.halls2=[...new Set(L.filter(id=>typeof id==='string'&&SET[id]))].slice(0,40);const b=o.seat2Build;n.seat2Build=b&&typeof b.id==='string'&&SET[b.id]?{id:b.id,left:Math.max(0,Math.min(HALL2.days,+b.left||0))}:null;}
+
+/* ================= HOLDING DEFENCE: SIEGES OF YOUR TOWNS, CITY HALLS ================= */
+// Raiders size their host by your men, not your walls, so walls, a ringfort and a great hall really
+// count. A fortified town is not taken in a day: the raiders sit down to a siege, the garrison holds
+// for a while (longer behind better walls), and you can sail in to break it before the last assault.
+function holdRawDef(id){const st=S.sets[id],s=SET[id];if(id===S.home)return homeDefense();if(st.own!=='player'||st.trib)return setDefense(id);return st.gar*1.05+baseMen(s)*.3;}
+const raidSizeDef=id=>id===S.home?setDefense(id):holdRawDef(id);
+function holdFortified(id){const st=S.sets[id];return wallOf(SET[id])>0||(st.pal||0)>0||hasSpec(id,'fort')||isHall2(id);}
+function holdSiegeDays(id){const st=S.sets[id];return 8+6*wallOf(SET[id])+9*(st.pal||0)+(hasSpec(id,'fort')?10:0)+(isHall2(id)?12:0);}
+function raidSiegeStart(a){const id=a.target,s=SET[id];const days=holdSiegeDays(id);const g=SG[id].dock;
+ Object.assign(a,{besiege:id,until:S.t+days,held:true,path:[],x:g.x,y:g.y});S.ai.push(a);
+ log(`${raidName(a)} lays siege to ${s.name}. Behind its walls the garrison can hold out about ${days} days.`,'war');toast(`${s.name} is besieged! The garrison can hold about ${days} days.`);setPaused(true);
+ queueEvent(()=>showEvent(`${s.name} is besieged`,`${raidName(a)} has come ashore at ${s.name} with about ${a.men} men and dug in around the walls. Your garrison of ${S.sets[id].gar} has shut the gates. Behind ${S.sets[id].pal?'your palisade':'its walls'} they can hold about ${days} days. Each day the attackers lose men at the walls. Sail a fleet there to break the siege, or trust the walls.`,[{t:'Show me the town',fn:()=>{SEL={t:'set',id};sideDirty=true;}},{t:'Trust the walls'}]));}
+function raidSiegeDaily(){for(const a of S.ai.slice()){if(!a.besiege)continue;const id=a.besiege,st=S.sets[id];
+  if(st.own!=='player'){S.ai=S.ai.filter(x=>x!==a);continue;}
+  // the walls bleed the attackers; hunger and arrows thin the garrison a little
+  const wl=wallOf(SET[id])+(st.pal||0)+(hasSpec(id,'fort')?1:0)+(isHall2(id)?1:0);a.men=Math.max(5,Math.round(a.men*(1-.006*wl-.004)));if(rnd()<.12&&st.gar>2)st.gar--;
+  // a fleet of yours in the harbour can break the siege
+  const f=S.fleets.find(q=>q.at===id&&q.state!=='battle'&&fleetMen(q)>0);
+  if(f&&S.t-(a.offered||-99)>=5){a.offered=S.t;const sally=Math.round(st.gar*.6);const foe={kind:'war',fac:a.fac==='sea'?'ind':a.fac,men:Math.max(5,a.men-sally),ships:0,land:1};
+   const fight=()=>{const r=seaFight(f,foe);if(r.win){S.ai=S.ai.filter(x=>x!==a);addRenown(10+Math.round(a.men/10),`breaking the siege of ${SET[id].name}`);S.stats.battleWins++;log(`${f.name} and the garrison of ${SET[id].name} break the siege! ${raidName(a)} flees to the ships. You lost ${r.dead} men.`,'good');toast(`The siege of ${SET[id].name} is broken!`);}
+    else{a.men=Math.max(5,Math.round(a.men*Math.max(.5,r.eLeft)));log(`${f.name} fails to break the siege of ${SET[id].name} and loses ${r.dead} men.`,'war');}sideDirty=true;};
+   if(f.mission){if(fleetPower(f)>a.men)fight();continue;}
+   setPaused(true);queueEvent(()=>{if(!S.ai.includes(a))return;showEvent(`Break the siege of ${SET[id].name}`,`${f.name} lies in the harbour. ${raidName(a)} still has about ${a.men} men in the siege lines; your garrison (${st.gar}) will sally out when you attack. Your strength ${Math.round(fleetPower(f))} with about ${sally} from the walls, theirs about ${a.men}.`,[{t:'Attack the siege lines',cls:'red',fn:fight},{t:'Wait'}]);});continue;}
+  // last assault when the time runs out
+  if(S.t>=a.until){S.ai=S.ai.filter(x=>x!==a);raidArrive(a);}}}
+/* ---- a hall you raised in a conquered city opens like your home hall ---- */
+var CITYHALL=null;
+function h2RecruitTable(f){const row=k=>{const r=h2Room(f,k);const c=RECRUIT[k];return`<tr><td><b>${UT[k].n}</b> <span class="small">${c?c.silver+' silver'+(c.iron?', 1 iron':''):'free folk'} each</span></td><td>${[5,10].map(n=>`<button class="sm" data-act="h2rec" data-arg="${f.id}:${k}:${n}" ${r>0?'':'disabled'}>+${Math.min(n,r)||n}</button>`).join(' ')} <span class="small">room for ${r}</span></td></tr>`;};return`<table class="t">${['hird','berserk','bow','bondi'].map(row).join('')}</table>`;}
+function garRoom(){const c=RECRUIT.hird;return Math.max(0,Math.min(hirdCap()-totalMen('hird'),Math.floor(S.res.silver/c.silver),Math.floor(S.res.iron/c.iron),Math.floor(S.pop-15)));}
+function cityHallHTML(id){const s=SET[id],st=S.sets[id];const fl=S.fleets.filter(f=>f.at===id&&f.state!=='battle');const sg=S.ai.find(a=>a.besiege===id);const gr=garRoom();
+ return`<button class="x" data-act="close">✕</button><h2>The hall at ${esc(s.name)}</h2>
+ <div class="small">Hird ${totalMen('hird')}/${hirdCap()} · folk ${Math.round(S.pop)}/${popCap()} · silver ${Math.floor(S.res.silver)} · iron ${Math.floor(S.res.iron)}</div>
+ ${sg?`<p class="story" style="color:#c0503a">Besieged by ${esc(raidName(sg))} (about ${sg.men} men). The walls hold for about ${Math.max(0,Math.ceil(sg.until-S.t))} more days.</p>`:''}
+ <h3>Garrison: ${st.gar} hirdmen</h3><p class="small">${palHTML(id)}${hasSpec(id,'fort')?' · ringfort':''} · holds a siege about ${holdSiegeDays(id)} days.</p>
+ <div class="row"><button class="sm" data-act="chgar" data-arg="${id}:5" ${gr>0?'':'disabled'}>Raise 5 hirdmen here</button><button class="sm" data-act="chgar" data-arg="${id}:10" ${gr>0?'':'disabled'}>Raise 10</button><span class="small">${RECRUIT.hird.silver} silver and 1 iron each; room for ${gr}</span></div>
+ <h3>Ships in the harbour</h3>${fl.length?fl.map(f=>`<div class="card"><b>${esc(f.name)}</b> <span class="small">${fleetMen(f)}/${fleetSeats(f)} seats</span>${h2RecruitTable(f)}</div>`).join(''):'<p class="small">No fleet of yours lies here. Sail one in to raise warriors straight into it, unload plunder and repair.</p>'}
+ <div class="row" style="margin-top:10px"><button class="alt" data-act="hall" data-arg="bld">Realm buildings (at ${esc(SET[S.home].name)})</button><button class="alt" data-act="close">Close</button></div>`;}
+ACT.cityhall=id=>{if(!isHall2(id))return;CITYHALL=id;showModal(cityHallHTML(id));};
+ACT.chgar=a=>{const[id,n0]=a.split(':');if(!isHall2(id))return;const n=Math.min(+n0,garRoom());if(n<=0){toast('You cannot raise more hirdmen now (hird cap, silver, iron or folk).');return;}const c=RECRUIT.hird;S.res.silver-=c.silver*n;S.res.iron-=c.iron*n;S.pop-=n;S.sets[id].gar+=n;sideDirty=true;showModal(cityHallHTML(id));};
+/* ---- thralls: a lord can only keep so many; the rest go to the slave traders ---- */
+const THRALL_PRICE=8;
+function thrallCap(){return 25+rank()*25+Math.floor(S.renown/30);}
+function sellExcessThralls(){const cap=thrallCap();if(S.thralls<=cap)return 0;const n=Math.floor(S.thralls-cap);S.thralls-=n;const sil=n*THRALL_PRICE;S.res.silver+=sil;log(`You cannot feed or watch more than ${cap} thralls; ${n} are sold to the slave traders for ${sil} silver.`);toast(`${n} thralls sold for ${sil} silver (you can keep ${cap}).`);return n;}
 
 /* ================= TOWN PICTURES ================= */
 // A small painted scene for each place, drawn from what we know about it:
@@ -3021,7 +3066,7 @@ function sanitizeSave(o){if(!o||typeof o!=='object')throw new Error('not a save'
  n.fleets=fl.map(f=>{const id=int(f&&f.id,1,1e9,0);if(!id||fids.has(id))return null;fids.add(id);const m=f.men||{};return{id,name:str(f.name,40,'Fleet'),x:num(f.x,0,WKM,0),y:num(f.y,0,HKM,0),path:pathArr(f.path),dest:f.dest&&setId(f.dest.set)?{set:f.dest.set}:null,at:setId(f.at,null),men:{hird:int(m.hird,0,1e4,0),bow:int(m.bow,0,1e4,0),bondi:int(m.bondi,0,1e4,0),berserk:int(m.berserk,0,1e4,0)},cargo:goodsObj(f.cargo,1e4),capt:int(f.capt,0,1e9,0)||null,basis:goodsObj(f.basis,1e4),silver:num(f.silver,0,1e7,0),captives:int(f.captives,0,1e4,0),food:0,chief:bool(f.chief),heading:num(f.heading,-10,10,0),chase:null,mission:sanMission(f.mission),casLoot:bool(f.casLoot)?1:0,siege:sanSiege(f.siege)};}).filter(Boolean);
  n.ships=(Array.isArray(o.ships)?o.ships.slice(0,80):[]).map(s=>{if(!s||!own(SHIPS,s.type))return null;const loc=s.loc==='home'?'home':(fids.has(+s.loc)?+s.loc:'home');return{id:int(s.id,1,1e9,1),type:s.type,name:str(s.name,30,'Ship'),hp:num(s.hp,1,100,100),loc};}).filter(Boolean);
  n.fleets=n.fleets.filter(f=>n.ships.some(s=>s.loc===f.id));let chief=false;for(const f of n.fleets){if(f.chief&&chief)f.chief=false;if(f.chief)chief=true;}
- n.ai=(Array.isArray(o.ai)?o.ai.slice(0,50):[]).map(a=>{if(!a||!['trade','raid','war'].includes(a.kind))return null;const fac=a.fac==='sea'?'sea':facId(a.fac,'ind');const r={id:int(a.id,1,1e9,1),kind:a.kind,fac,from:setId(a.from,null),to:setId(a.to,null),src:setId(a.src,null),target:setId(a.target,null),x:num(a.x,0,WKM,0),y:num(a.y,0,HKM,0),path:pathArr(a.path),ships:int(a.ships,1,200,1),men:int(a.men,1,5000,10),value:num(a.value,0,1e5,0),good:own(GOODS,a.good)?a.good:'fur',goods:int(a.goods,0,1e4,0),leader:str(a.leader,40,'Ivar'),met:bool(a.met)};
+ n.ai=(Array.isArray(o.ai)?o.ai.slice(0,50):[]).map(a=>{if(!a||!['trade','raid','war'].includes(a.kind))return null;const fac=a.fac==='sea'?'sea':facId(a.fac,'ind');const r={id:int(a.id,1,1e9,1),kind:a.kind,fac,from:setId(a.from,null),to:setId(a.to,null),src:setId(a.src,null),target:setId(a.target,null),x:num(a.x,0,WKM,0),y:num(a.y,0,HKM,0),path:pathArr(a.path),ships:int(a.ships,1,200,1),men:int(a.men,1,5000,10),value:num(a.value,0,1e5,0),good:own(GOODS,a.good)?a.good:'fur',goods:int(a.goods,0,1e4,0),leader:str(a.leader,40,'Ivar'),met:bool(a.met)};if(a.kind==='raid'&&setId(a.besiege,null)){r.besiege=a.besiege;r.until=num(a.until,-1e6,1e7,0);r.held=true;r.offered=num(a.offered,-1e6,1e7,-99);r.path=[];}
   if(r.kind==='trade'&&(!r.from||!r.to))return null;if(r.kind!=='trade'&&!r.target)return null;return r;}).filter(Boolean);
  n.sets={};for(const s of SETS){const q=(o.sets&&own(o.sets,s.id)&&o.sets[s.id])||{};n.sets[s.id]={own:facId(q.own,s.fac),men:num(q.men,0,1e5,baseMen(s)),wealth:num(q.wealth,0,1,1),rel:num(q.rel,-100,100,0),known:bool(q.known),rumor:bool(q.rumor),raided:num(q.raided,-1e5,1e6,-9999),trib:bool(q.trib),gar:int(q.gar,0,1e4,0),orig:facId(q.orig,s.fac),alert:num(q.alert,-1e5,1e6,-999),stew:int(q.stew,0,1e9,0),fief:q.fief?1:0,spec:(Array.isArray(q.spec)?q.spec:[]).filter(k=>own(SPEC,k)).filter((k,i,a)=>a.indexOf(k)===i).slice(0,s.size),pal:int(q.pal,0,2,0),grumble:int(q.grumble,0,9,0),seen:q.seen&&typeof q.seen==='object'?{t:num(q.seen.t,0,1e6,0),men:num(q.seen.men,0,1e5,0),wealth:num(q.seen.wealth,0,1,1),own:facId(q.seen.own,s.fac)}:null};}
  n.sets[n.home].own='player';n.sets[n.home].known=true;
