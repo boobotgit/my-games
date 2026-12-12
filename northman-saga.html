@@ -2603,16 +2603,16 @@ const S2_CHAPTERS=[
   {t:'Free the Severians from the Khazar tribute (hold, or take tribute from, a Severian town)',f:()=>SETS.some(s=>s.fac==='sev'&&S.sets[s.id].own==='player')},
   {t:'Complete a winter tribute round (Hall → Tribute round)',f:()=>(S.stats.poliudie||0)>=1,p:()=>`${S.stats.poliudie||0}/1`}],reward:()=>{addRenown(50,'lordship over the tribes');}},
  {title:'IV. Shields on the Gates of Tsargrad',intro:'Down the Dnieper, over the rapids, along the Black Sea shore lies Miklagarðr, the Great City, which the Greeks call Constantinople and the Slavs Tsargrad. No northern host can break its walls, but a fleet big enough can frighten an emperor into paying, and into a treaty that opens his markets to Rus merchants. Gather a great fleet (6 warships and 200 men in one fleet) and sail it to the Golden Horn.',goals:[
-  {t:'Bring a great fleet to Miklagarðr and win a treaty from the emperor',f:()=>!!S.flags.treaty1},
-  {t:'Trade in the markets of Miklagarðr under the treaty',f:()=>!!S.flags.tsarTrade},
+  {t:'Sail one fleet of 6 war-ships (karvi, snekkja or skeið; knarrs do not count) and 200 warriors to Miklagarðr, go ashore and lay siege to win a treaty',f:()=>!!S.flags.treaty1,p:()=>S.flags.treaty1?'done':bestFleet2()},
+  {t:'Trade in the markets of Miklagarðr under the treaty (go ashore, then Trade)',f:()=>!!S.flags.tsarTrade},
   {t:'Hold 8 places',f:()=>holdings().length>=8,p:()=>`${holdings().length}/8`}],reward:()=>{addRenown(60,'the treaty with the Romans');S.res.silver+=150;}},
  {title:'V. The Caspian Raid',intro:'Arab silver has flowed up the Volga for a hundred years. Far to the south-east, past the Khazar capital of Itil in the Volga delta, lies the Caspian Sea, ringed by rich towns that have never seen a northern ship. The khagan controls the river mouth. Ask him for passage (he will want a share of the spoils), raid the Caspian shores, and bring the plunder home past Itil, if the Khazars let you.',goals:[
-  {t:'Win passage to the Caspian from the Khazar khagan at Itil',f:()=>!!S.flags.khPass},
-  {t:'Raid 2 places on the Caspian shore',f:()=>casRaids2()>=2,p:()=>`${casRaids2()}/2`},
-  {t:'Bring Caspian plunder home',f:()=>!!S.flags.casHome}],reward:()=>{addRenown(60,'the Caspian raid');}},
+  {t:'Sail to Itil in the Volga delta, go ashore and ask the khagan for passage to the Caspian (250 silver, or half the plunder later)',f:()=>!!S.flags.khPass},
+  {t:'Raid 2 places on the Caspian shore (Shabran, the Shirvan shore, Bab al-Abwab)',f:()=>casRaids2()>=2,p:()=>`${casRaids2()}/2`},
+  {t:'Bring Caspian plunder home past Itil (expect trouble)',f:()=>!!S.flags.casHome}],reward:()=>{addRenown(60,'the Caspian raid');}},
  {title:'VI. Ingvar\'s War',intro:'The Romans have forgotten their fear. Their fire-ships burn any Rus fleet that comes against them unready, and the forest tribes test every new prince. Win the Pechenegs of the steppe to your side, go back to Miklagarðr in force and make the emperor sign a second treaty, and make sure the Drevlians never again kill a prince of the Rus for asking too much tribute.',goals:[
-  {t:'Win Pecheneg horsemen as allies (at a Pecheneg camp)',f:()=>!!S.flags.pechHired},
-  {t:'Win a second treaty from the emperor',f:()=>!!S.flags.treaty2},
+  {t:'Win Pecheneg horsemen as allies: go ashore at a Pecheneg camp on the steppe (150 silver; they must not hate you)',f:()=>!!S.flags.pechHired},
+  {t:'Sail 6 war-ships and 200 warriors back to Miklagarðr and demand a second treaty (bring the Pechenegs first, or face Greek fire)',f:()=>!!S.flags.treaty2,p:()=>S.flags.treaty2?'done':bestFleet2()},
   {t:'Hold Iskorosten, the Drevlian fortress',f:()=>S.sets.iskorosten.own==='player',p:()=>S.sets.iskorosten.own==='player'?'held':'not yet'}],reward:()=>{addRenown(80,'lordship over the Rus');}},
 ];
 const S2_HIST=[
@@ -2658,6 +2658,7 @@ ACT.gosaga=n=>{location.href=location.pathname+(+n===2?'?saga=2':'');};
 
 /* ---- Saga II, part two: Tsargrad, the Caspian, Ingvar's war ---- */
 const casRaids2=()=>SETS.filter(s=>s.fac==='cas'&&S.sets[s.id].raided>=S.chapterStart).length;
+function bestFleet2(){let w=0,m=0;for(const f of S.fleets){w=Math.max(w,warShips(f));m=Math.max(m,fleetMen(f));}const b=S.fleets.reduce((a,f)=>!a||warShips(f)*1000+fleetMen(f)>warShips(a)*1000+fleetMen(a)?f:a,null);return b?`best fleet: ${warShips(b)}/6 war-ships, ${fleetMen(b)}/200 men`:'no fleet at sea: muster one in the Hall';}
 function greatFleet(f){return warShips(f)>=6&&fleetMen(f)>=200;}
 // extra buttons on arrival at the places the story turns on
 function sagaArrivalBtns(f,id){if(SAGA_N!==2)return'';let h='';const st=S.sets[id];
