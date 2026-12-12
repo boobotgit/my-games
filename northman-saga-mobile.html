@@ -895,11 +895,11 @@ function newGame(o){
 }
 
 /* ---- numbers ---- */
-const popCap=()=>[0,80,140,220][S.bld.hall]+(seat2Ready()?HALL2.pop:0);
+const popCap=()=>[0,80,140,220][S.bld.hall]+hallsN()*HALL2.pop;
 function holdings(){return SETS.filter(s=>s.id!==S.home&&S.sets[s.id].own==='player').map(s=>s.id);}
 function rankFor(ren,h){let r=0;RANKS.forEach((R,i)=>{if(ren>=R.ren&&h>=R.hold)r=i;});return r;}
 const rank=()=>rankFor(S.renown,holdings().length);
-const hirdCap=()=>[0,20,40,70][S.bld.hall]+RANKS[rank()].hird+specHird()+(seat2Ready()?HALL2.hird:0);
+const hirdCap=()=>[0,20,40,70][S.bld.hall]+RANKS[rank()].hird+specHird()+hallsN()*HALL2.hird;
 function totalMen(type){let n=type==='bondi'?0:(S[type]||0);for(const f of S.fleets)n+=f.men[type]||0;if(type==='hird')for(const id in S.sets)n+=S.sets[id].gar||0;return n;}
 function mouths(){let m=S.pop+S.thralls+S.hird+S.bow+S.berserk;for(const f of S.fleets)m+=fleetMen(f)+(f.captives||0);return m;}
 const armsBonus=()=>[0,.08,.16,.25][S.bld.smith]+Math.min(.15,S.swords/Math.max(10,totalMen('hird'))*.15);
@@ -910,7 +910,7 @@ function changeRel(id,d){const st=S.sets[id];if(st.own==='ind')st.rel=clamp(st.r
 function relWord(r){return r>=60?'Friends':r>=25?'Friendly':r>-15?'Wary':r>-50?'Hostile':'Blood-feud';}
 function facPower(f){let p=0;for(const s of SETS)if(S.sets[s.id].own===f)p+=S.sets[s.id].men;return p;}
 function homeDefense(){let d=S.hird+S.berserk*1.6+S.bow*.6+S.pop*.2*.6;for(const f of S.fleets)if(f.at===S.home)d+=fleetPower(f);return d*(1+[0,.3,.6,1][S.bld.wall]);}
-function setDefense(id){const st=S.sets[id],s=SET[id];if(id===S.home)return homeDefense();if(st.own==='player')return(st.gar*1.05*(hasSpec(id,'fort')?2:1)+(st.trib?st.men*.8:baseMen(s)*.3))*(1+.3*wallOf(s))*holdDefMult(id)*(1+.45*(st.pal||0))*(id===S.seat2?1.4:1);return st.men*.68*(1+.3*wallOf(s));}
+function setDefense(id){const st=S.sets[id],s=SET[id];if(id===S.home)return homeDefense();if(st.own==='player')return(st.gar*1.05*(hasSpec(id,'fort')?2:1)+(st.trib?st.men*.8:baseMen(s)*.3))*(1+.3*wallOf(s))*holdDefMult(id)*(1+.45*(st.pal||0))*(isHall2(id)?1.4:1);return st.men*.68*(1+.3*wallOf(s));}
 
 /* ---- daily tick ---- */
 let lastDay=-1;
@@ -933,7 +933,7 @@ function dayTick(){
  // winter sailing
  if(!season)for(const f of S.fleets){if(!f.path||!f.path.length)continue;const gale=has(fleetLeader(f),'seafarer')?.012:.025;for(const sh of fleetShips(f)){if(rnd()<gale){sh.hp-=ri(20,55);if(sh.hp<=0){shipLost(f,sh,'foundered in a winter gale');}else log(`A winter gale batters the ${sh.name}.`,'war');}}}
  // repairs
- for(const sh of S.ships){if(sh.hp<100){const f=sh.loc==='home'?null:fleetById(sh.loc);if(sh.loc==='home'||(f&&(f.at===S.home||(f.at&&f.at===S.seat2&&seat2Ready())||(f.at&&S.sets[f.at].own==='player'&&hasSpec(f.at,'sheds')))))sh.hp=Math.min(100,sh.hp+3);}}
+ for(const sh of S.ships){if(sh.hp<100){const f=sh.loc==='home'?null:fleetById(sh.loc);if(sh.loc==='home'||(f&&(f.at===S.home||isHall2(f.at)||(f.at&&S.sets[f.at].own==='player'&&hasSpec(f.at,'sheds')))))sh.hp=Math.min(100,sh.hp+3);}}
  if(SAGA_N===2)riverDaily();missionDaily();siegeDaily();hall2Daily();if(d===DOY.harvest)harvest();
  if(d===DOY.midsummer)queueEvent(evThing);
  if(d===DOY.winterNights)queueEvent(evWinterNights);
@@ -997,7 +997,7 @@ function moveFleets(dd){
   if(f.path&&f.path.length){const done=stepAlong(f,dd,fleetSpeed(f)*navFactor(f));if(SAGA_N===2)riverStep(f,dd);if(done){if(f.dest&&f.dest.set){const id=f.dest.set;f.dest=null;f.at=id;arrive(f,id);return;}}}
   reveal(f.x,f.y,80);}
 }
-function arrive(f,id){sideDirty=true;if(f.mission&&id!==S.home){missionArrive(f,id);return;}if(f.mission&&id===S.home){unloadHome(f);missionEnd(f);return;}if(SAGA_N===1&&(id==='aldeigja'||id==='holmgard')&&CHAPTERS[S.chapter]&&S.chapter===CHAPTERS.length-1&&!S.flags.tradedEast)toast('To finish the East Way, go ashore here and trade at the market (buy or sell anything).');if(id===S.home){unloadHome(f);return;}if(id===S.seat2&&seat2Ready())unloadHome(f,id);if(S.settings.autoPauseArrive)setPaused(true);SEL={t:'fleet',id:f.id};openArrival(f,id);}
+function arrive(f,id){sideDirty=true;if(f.mission&&id!==S.home){missionArrive(f,id);return;}if(f.mission&&id===S.home){unloadHome(f);missionEnd(f);return;}if(SAGA_N===1&&(id==='aldeigja'||id==='holmgard')&&CHAPTERS[S.chapter]&&S.chapter===CHAPTERS.length-1&&!S.flags.tradedEast)toast('To finish the East Way, go ashore here and trade at the market (buy or sell anything).');if(id===S.home){unloadHome(f);return;}if(isHall2(id))unloadHome(f,id);if(S.settings.autoPauseArrive)setPaused(true);SEL={t:'fleet',id:f.id};openArrival(f,id);}
 function unloadHome(f,where){const parts=[];if(f.casLoot){S.flags.casHome=1;f.casLoot=0;}if(f.silver){S.res.silver+=f.silver;parts.push(`${Math.round(f.silver)} silver`);f.silver=0;}
  for(const g in f.cargo){const q=f.cargo[g];if(!q)continue;if(GOODS[g].food){S.res.food+=q*GOODS[g].food;parts.push(`${q*GOODS[g].food} food`);}else if(g==='iron'){S.res.iron+=q;parts.push(`${q} iron`);}else if(g==='timber'){S.res.timber+=q*5;parts.push(`${q*5} timber`);}else if(g==='swords'){S.swords+=q;parts.push(`${q} swords for the hird`);}else{S.store[g]=(S.store[g]||0)+q;parts.push(`${q} ${GOODS[g].n.toLowerCase()}`);}}
  f.cargo={};if(f.food){S.res.food+=f.food;parts.push(`${Math.round(f.food)} food`);f.food=0;}
@@ -1821,30 +1821,36 @@ function sanSiege(g){if(!g||typeof g!=='object'||typeof g.id!=='string'||!SET[g.
  return{id:g.id,start:N(g.start,-1e6,1e7,0),men0:N(g.men0,0,1e5,10),ram:g.ram?1:0,ladders:g.ladders?1:0,work:g.work==='ram'||g.work==='ladders'?g.work:null,left:N(g.left,0,10,0),bribeTried:g.bribeTried?1:0,open:g.open?1:0,relief:g.relief?1:0,asked:g.asked?1:0};}
 function sanFeuds(L){if(!Array.isArray(L))return[];return L.slice(0,MAX_FEUDS).filter(F=>F&&typeof F.id==='string'&&SET[F.id]&&(F.dir==='us'||F.dir==='them')).map(F=>({dir:F.dir,id:F.id,fam:String(F.fam||'their kin').slice(0,40),heat:Math.max(1,Math.min(5,+F.heat||1)),since:Math.max(500,Math.min(1300,+F.since||800)),gen:Math.max(1,Math.min(99,+F.gen||1)),last:+F.last||0,why:String(F.why||'').slice(0,140),shamed:F.shamed?1:0}));}
 
-/* ================= SECOND HALL ================= */
-// Build a hall in a great town you hold (size 3, ruled directly) and it becomes your second seat:
-// fleets unload plunder there, ships are repaired, warriors are raised straight into the fleets in
-// harbour, and the realm can keep more folk and a bigger hird.
-const HALL2={silver:300,timber:120,days:50,hird:40,pop:60};
-const seat2Ready=()=>!!(S.seat2&&S.sets[S.seat2]&&S.sets[S.seat2].own==='player'&&!S.sets[S.seat2].trib);
+/* ================= GREAT HALLS IN CONQUERED CITIES ================= */
+// Build a hall in any great town you hold (size 3, ruled directly). Each becomes another seat: fleets
+// unload plunder there, ships are repaired, warriors are raised straight into the fleets in harbour,
+// and every hall lets the realm keep more folk and a bigger hird. Each extra hall costs more.
+const HALL2={silver:300,timber:120,days:50,hird:40,pop:60,stepS:150,stepT:60};
+const isHall2=id=>!!id&&Array.isArray(S.halls2)&&S.halls2.includes(id)&&S.sets[id]&&S.sets[id].own==='player'&&!S.sets[id].trib;
+const hallsN=()=>(S.halls2||[]).filter(isHall2).length;
+const seat2Ready=()=>hallsN()>0;
+function hall2Cost(){const n=(S.halls2||[]).length;return{silver:HALL2.silver+HALL2.stepS*n,timber:HALL2.timber+HALL2.stepT*n};}
 function hall2Eligible(id){const s=SET[id],st=S.sets[id];return id!==S.home&&st.own==='player'&&!st.trib&&!st.fief&&s.size>=3;}
-function hall2Why(id){if(S.seat2)return`You already have a second hall at ${SET[S.seat2].name}.`;if(S.seat2Build)return`Your builders are already at work at ${SET[S.seat2Build.id].name}.`;
- if(S.res.silver<HALL2.silver||S.res.timber<HALL2.timber)return`Needs ${HALL2.silver} silver and ${HALL2.timber} timber (you have ${Math.floor(S.res.silver)} and ${Math.floor(S.res.timber)}).`;return'';}
-ACT.hall2build=id=>{if(!hall2Eligible(id)||hall2Why(id))return;S.res.silver-=HALL2.silver;S.res.timber-=HALL2.timber;S.seat2Build={id,left:HALL2.days};log(`Your builders begin a great hall at ${SET[id].name}.`,'good');toast(`Building a hall at ${SET[id].name}: ${HALL2.days} days.`);closeModal();sideDirty=true;};
-function hall2Daily(){if(S.seat2Build){const b=S.seat2Build;if(!hall2Eligible(b.id)){log(`The building of your hall at ${SET[b.id].name} is abandoned.`,'war');S.seat2Build=null;}else if(--b.left<=0){S.seat2=b.id;S.seat2Build=null;log(`Your hall at ${SET[b.id].name} is finished. It is your second seat.`,'hist');S.hist.push({y:year(),title:'A second hall',text:`A great hall was raised at ${SET[b.id].name}.`});
-   queueEvent(()=>showEvent(`A hall at ${SET[b.id].name}`,`The roof-beams are up and the high seat carved. ${SET[b.id].name} is your second seat: your fleets can unload and refit there, warriors can be raised there, and the realm can keep ${HALL2.pop} more folk and ${HALL2.hird} more hirdmen.`,[{t:'Feast in the new hall'}]));}}
- if(S.seat2&&!seat2Ready()){log(`Your second hall at ${SET[S.seat2].name} is lost with the town.`,'war');S.seat2=null;}}
-// recruiting straight into a fleet in the second hall's harbour (same costs and caps as at home)
+function hall2Why(id){if(S.seat2Build)return`Your builders are already at work at ${SET[S.seat2Build.id].name}; one hall at a time.`;const c=hall2Cost();
+ if(S.res.silver<c.silver||S.res.timber<c.timber)return`Needs ${c.silver} silver and ${c.timber} timber (you have ${Math.floor(S.res.silver)} and ${Math.floor(S.res.timber)}).`;return'';}
+ACT.hall2build=id=>{if(!hall2Eligible(id)||isHall2(id)||hall2Why(id))return;const c=hall2Cost();S.res.silver-=c.silver;S.res.timber-=c.timber;S.seat2Build={id,left:HALL2.days};log(`Your builders begin a great hall at ${SET[id].name}.`,'good');toast(`Building a hall at ${SET[id].name}: ${HALL2.days} days.`);closeModal();sideDirty=true;};
+function hall2Daily(){S.halls2=S.halls2||[];if(S.seat2Build){const b=S.seat2Build;if(!hall2Eligible(b.id)){log(`The building of your hall at ${SET[b.id].name} is abandoned.`,'war');S.seat2Build=null;}else if(--b.left<=0){if(!S.halls2.includes(b.id))S.halls2.push(b.id);S.seat2Build=null;log(`Your hall at ${SET[b.id].name} is finished.`,'hist');S.hist.push({y:year(),title:'A new hall',text:`A great hall was raised at ${SET[b.id].name}.`});
+   queueEvent(()=>showEvent(`A hall at ${SET[b.id].name}`,`The roof-beams are up and the high seat carved. Your fleets can unload and refit at ${SET[b.id].name}, warriors can be raised there, and the realm can keep ${HALL2.pop} more folk and ${HALL2.hird} more hirdmen. You now have ${hallsN()} great hall${hallsN()>1?'s':''} beyond your home.`,[{t:'Feast in the new hall'}]));}}
+ for(const id of S.halls2.slice())if(!isHall2(id)){log(`Your hall at ${SET[id].name} is lost with the town.`,'war');S.halls2=S.halls2.filter(x=>x!==id);}}
+// recruiting straight into a fleet in a hall's harbour (same costs and caps as at home)
 function h2Room(f,k){const seats=fleetSeats(f)-fleetMen(f);let cap=k==='hird'?hirdCap()-totalMen('hird'):k==='bow'?Math.floor(hirdCap()/2)+5-totalMen('bow'):k==='berserk'?berserkCap()-totalMen('berserk'):Math.floor(S.pop-25);
  const c=RECRUIT[k];if(c){cap=Math.min(cap,Math.floor(S.res.silver/c.silver),c.iron?Math.floor(S.res.iron/c.iron):999,Math.floor(S.pop-15));}return Math.max(0,Math.min(seats,cap));}
-ACT.h2rec=a=>{const[fid,k,n0]=a.split(':');const f=fleetById(+fid);if(!f||f.at!==S.seat2||!seat2Ready())return;const n=Math.min(+n0,h2Room(f,k));
+ACT.h2rec=a=>{const[fid,k,n0]=a.split(':');const f=fleetById(+fid);if(!f||!isHall2(f.at))return;const n=Math.min(+n0,h2Room(f,k));
  if(n<=0){toast(fleetSeats(f)<=fleetMen(f)?'No free seats in this fleet.':k==='bondi'?'Too few free folk: 25 must stay to work the land.':'You cannot raise more of these now (cap, silver, iron or folk).');return;}
  const c=RECRUIT[k];if(c){S.res.silver-=c.silver*n;S.res.iron-=(c.iron||0)*n;const old=totalMen(k);S.vet[k]=(S.vet[k]||0)*old/Math.max(1,old+n);}S.pop-=n;f.men[k]=(f.men[k]||0)+n;sideDirty=true;openArrival(f,f.at);};
-function hall2ArrivalHTML(f,id){if(id===S.seat2&&seat2Ready()){const row=k=>{const r=h2Room(f,k);const c=RECRUIT[k];return`<tr><td><b>${UT[k].n}</b> <span class="small">${c?c.silver+' silver'+(c.iron?', 1 iron':''):'free folk'} each</span></td><td>${[5,10].map(n=>`<button class="sm" data-act="h2rec" data-arg="${f.id}:${k}:${n}" ${r>0?'':'disabled'}>+${Math.min(n,r)||n}</button>`).join(' ')} <span class="small">room for ${r}</span></td></tr>`;};
-  return`<h3>Your second hall</h3><p class="small">Plunder is unloaded into your stores here and damaged ships are repaired in the harbour. Raise warriors straight into ${esc(f.name)} (${fleetMen(f)}/${fleetSeats(f)} seats). Hird ${totalMen('hird')}/${hirdCap()}.</p><table class="t">${['hird','berserk','bow','bondi'].map(row).join('')}</table><div class="row"><button class="sm alt" data-act="hall" data-arg="war">Open the hall</button></div>`;}
- if(!hall2Eligible(id))return'';if(S.seat2Build&&S.seat2Build.id===id)return`<h3>Second hall</h3><p class="small">Your builders are raising a hall here: ${S.seat2Build.left} days left.</p>`;const why=hall2Why(id);
- return`<h3>Second hall</h3><p class="small">Raise a great hall here and make ${esc(SET[id].name)} your second seat: fleets unload and repair here, you can raise warriors here, and the realm keeps ${HALL2.pop} more folk and ${HALL2.hird} more hirdmen. The town is also harder to take.</p><div class="row"><button class="gold" data-act="hall2build" data-arg="${id}" ${why?'disabled':''}>Build a hall (${HALL2.silver} silver, ${HALL2.timber} timber, ${HALL2.days} days)</button></div>${why?`<p class="small">${esc(why)}</p>`:''}`;}
-function sanSeat2(n,o){n.seat2=typeof o.seat2==='string'&&SET[o.seat2]?o.seat2:null;const b=o.seat2Build;n.seat2Build=b&&typeof b.id==='string'&&SET[b.id]?{id:b.id,left:Math.max(0,Math.min(HALL2.days,+b.left||0))}:null;}
+function hall2ArrivalHTML(f,id){if(isHall2(id)){const row=k=>{const r=h2Room(f,k);const c=RECRUIT[k];return`<tr><td><b>${UT[k].n}</b> <span class="small">${c?c.silver+' silver'+(c.iron?', 1 iron':''):'free folk'} each</span></td><td>${[5,10].map(n=>`<button class="sm" data-act="h2rec" data-arg="${f.id}:${k}:${n}" ${r>0?'':'disabled'}>+${Math.min(n,r)||n}</button>`).join(' ')} <span class="small">room for ${r}</span></td></tr>`;};
+  return`<h3>Your hall at ${esc(SET[id].name)}</h3><p class="small">Plunder is unloaded into your stores here and damaged ships are repaired in the harbour. Raise warriors straight into ${esc(f.name)} (${fleetMen(f)}/${fleetSeats(f)} seats). Hird ${totalMen('hird')}/${hirdCap()}.</p><table class="t">${['hird','berserk','bow','bondi'].map(row).join('')}</table><div class="row"><button class="sm alt" data-act="hall" data-arg="war">Open the hall</button></div>`;}
+ if(!hall2Eligible(id))return'';if(S.seat2Build&&S.seat2Build.id===id)return`<h3>Great hall</h3><p class="small">Your builders are raising a hall here: ${S.seat2Build.left} days left.</p>`;const why=hall2Why(id);const c=hall2Cost();
+ return`<h3>Great hall</h3><p class="small">Raise a great hall here: fleets unload and repair here, you can raise warriors here, and the realm keeps ${HALL2.pop} more folk and ${HALL2.hird} more hirdmen. The town is also harder to take. Each hall you build costs more than the last.</p><div class="row"><button class="gold" data-act="hall2build" data-arg="${id}" ${why?'disabled':''}>Build a hall (${c.silver} silver, ${c.timber} timber, ${HALL2.days} days)</button></div>${why?`<p class="small">${esc(why)}</p>`:''}`;}
+// goals that ask for a great fleet grow with the realm: each hall adds a war-ship and more men
+function needShips(base){return base+hallsN();}
+function needMen(base,per){return base+(per||40)*hallsN();}
+function sanSeat2(n,o){const L=Array.isArray(o.halls2)?o.halls2:(o.seat2?[o.seat2]:[]);n.halls2=[...new Set(L.filter(id=>typeof id==='string'&&SET[id]))].slice(0,40);const b=o.seat2Build;n.seat2Build=b&&typeof b.id==='string'&&SET[b.id]?{id:b.id,left:Math.max(0,Math.min(HALL2.days,+b.left||0))}:null;}
 
 /* ================= TOWN PICTURES ================= */
 // A small painted scene for each place, drawn from what we know about it:
@@ -2726,8 +2732,8 @@ const S2_CHAPTERS=[
   {t:'Bring 4 different Slavic peoples under your tribute or rule',f:()=>slavPeoples()>=4,p:()=>`${slavPeoples()}/4`},
   {t:'Free the Severians from the Khazar tribute (hold, or take tribute from, a Severian town)',f:()=>SETS.some(s=>s.fac==='sev'&&S.sets[s.id].own==='player')},
   {t:'Complete a winter tribute round (Hall → Tribute round)',f:()=>(S.stats.poliudie||0)>=1,p:()=>`${S.stats.poliudie||0}/1`}],reward:()=>{addRenown(50,'lordship over the tribes');}},
- {title:'IV. Shields on the Gates of Tsargrad',intro:'Down the Dnieper, over the rapids, along the Black Sea shore lies Miklagarðr, the Great City, which the Greeks call Constantinople and the Slavs Tsargrad. No northern host can break its walls, but a fleet big enough can frighten an emperor into paying, and into a treaty that opens his markets to Rus merchants. Gather a great fleet (6 warships and 200 men in one fleet) and sail it to the Golden Horn.',goals:[
-  {t:'Sail one fleet of 6 war-ships (karvi, snekkja or skeið; knarrs do not count) and 200 warriors to Miklagarðr, go ashore and lay siege to win a treaty',f:()=>!!S.flags.treaty1,p:()=>S.flags.treaty1?'done':bestFleet2()},
+ {title:'IV. Shields on the Gates of Tsargrad',intro:'Down the Dnieper, over the rapids, along the Black Sea shore lies Miklagarðr, the Great City, which the Greeks call Constantinople and the Slavs Tsargrad. No northern host can break its walls, but a fleet big enough can frighten an emperor into paying, and into a treaty that opens his markets to Rus merchants. Gather a great fleet (6 warships and 200 men in one fleet, more if you hold great halls) and sail it to the Golden Horn.',goals:[
+  {get t(){return`Sail one fleet of ${needShips(6)} war-ships (karvi, snekkja or skeið; knarrs do not count) and ${needMen(200)} warriors to Miklagarðr, go ashore and lay siege to win a treaty${hallsN()?' (more for each great hall you hold)':''}`;},f:()=>!!S.flags.treaty1,p:()=>S.flags.treaty1?'done':bestFleet2()},
   {t:'Trade in the markets of Miklagarðr under the treaty (go ashore, then Trade)',f:()=>!!S.flags.tsarTrade},
   {t:'Hold 8 places',f:()=>holdings().length>=8,p:()=>`${holdings().length}/8`}],reward:()=>{addRenown(60,'the treaty with the Romans');S.res.silver+=150;}},
  {title:'V. The Caspian Raid',intro:'Arab silver has flowed up the Volga for a hundred years. Far to the south-east, past the Khazar capital of Itil in the Volga delta, lies the Caspian Sea, ringed by rich towns that have never seen a northern ship. The khagan controls the river mouth. Ask him for passage (he will want a share of the spoils), raid the Caspian shores, and bring the plunder home past Itil, if the Khazars let you.',goals:[
@@ -2736,7 +2742,7 @@ const S2_CHAPTERS=[
   {t:'Bring Caspian plunder home past Itil (expect trouble)',f:()=>!!S.flags.casHome}],reward:()=>{addRenown(60,'the Caspian raid');}},
  {title:'VI. Ingvar\'s War',intro:'The Romans have forgotten their fear. Their fire-ships burn any Rus fleet that comes against them unready, and the forest tribes test every new prince. Win the Pechenegs of the steppe to your side, go back to Miklagarðr in force and make the emperor sign a second treaty, and make sure the Drevlians never again kill a prince of the Rus for asking too much tribute.',goals:[
   {t:'Win Pecheneg horsemen as allies: go ashore at a Pecheneg camp on the steppe (150 silver; they must not hate you)',f:()=>!!S.flags.pechHired},
-  {t:'Sail 6 war-ships and 200 warriors back to Miklagarðr and demand a second treaty (bring the Pechenegs first, or face Greek fire)',f:()=>!!S.flags.treaty2,p:()=>S.flags.treaty2?'done':bestFleet2()},
+  {get t(){return`Sail ${needShips(6)} war-ships and ${needMen(200)} warriors back to Miklagarðr and demand a second treaty (bring the Pechenegs first, or face Greek fire)`;},f:()=>!!S.flags.treaty2,p:()=>S.flags.treaty2?'done':bestFleet2()},
   {t:'Hold Iskorosten, the Drevlian fortress',f:()=>S.sets.iskorosten.own==='player',p:()=>S.sets.iskorosten.own==='player'?'held':'not yet'}],reward:()=>{addRenown(80,'lordship over the Rus');}},
 ];
 const S2_HIST=[
@@ -2782,12 +2788,12 @@ ACT.gosaga=n=>{location.href=location.pathname+(+n===2?'?saga=2':'');};
 
 /* ---- Saga II, part two: Tsargrad, the Caspian, Ingvar's war ---- */
 const casRaids2=()=>SETS.filter(s=>s.fac==='cas'&&S.sets[s.id].raided>=S.chapterStart).length;
-function bestFleet2(){let w=0,m=0;for(const f of S.fleets){w=Math.max(w,warShips(f));m=Math.max(m,fleetMen(f));}const b=S.fleets.reduce((a,f)=>!a||warShips(f)*1000+fleetMen(f)>warShips(a)*1000+fleetMen(a)?f:a,null);return b?`best fleet: ${warShips(b)}/6 war-ships, ${fleetMen(b)}/200 men`:'no fleet at sea: muster one in the Hall';}
-function greatFleet(f){return warShips(f)>=6&&fleetMen(f)>=200;}
+function bestFleet2(){let w=0,m=0;for(const f of S.fleets){w=Math.max(w,warShips(f));m=Math.max(m,fleetMen(f));}const b=S.fleets.reduce((a,f)=>!a||warShips(f)*1000+fleetMen(f)>warShips(a)*1000+fleetMen(a)?f:a,null);return b?`best fleet: ${warShips(b)}/${needShips(6)} war-ships, ${fleetMen(b)}/${needMen(200)} men`:'no fleet at sea: muster one in the Hall';}
+function greatFleet(f){return warShips(f)>=needShips(6)&&fleetMen(f)>=needMen(200);}
 // extra buttons on arrival at the places the story turns on
 function sagaArrivalBtns(f,id){if(SAGA_N!==2)return'';let h='';const st=S.sets[id];
- if(id==='constantinople'&&S.chapter>=3&&!S.flags.treaty1){const ok=greatFleet(f);h+=`<button class="choice gold" data-act="s2siege" data-arg="${f.id}" ${ok?'':'disabled'}>Lay siege to the Great City<small>${ok?'Fill the Golden Horn with your ships and frighten the emperor into a treaty.':'You need a great fleet here: 6 warships and 200 men in this fleet (you have '+warShips(f)+' and '+fleetMen(f)+').'}</small></button>`;}
- if(id==='constantinople'&&S.chapter>=5&&S.flags.treaty1&&!S.flags.treaty2){const ok=greatFleet(f);h+=`<button class="choice gold" data-act="s2treaty" data-arg="${f.id}" ${ok?'':'disabled'}>Demand a new treaty<small>${ok?(S.flags.pechHired?'With the Pechenegs riding beside you, the emperor may pay rather than fight.':'Without allies on land, the emperor may trust to his fire-ships.'):'You need a great fleet here: 6 warships and 200 men in this fleet.'}</small></button>`;}
+ if(id==='constantinople'&&S.chapter>=3&&!S.flags.treaty1){const ok=greatFleet(f);h+=`<button class="choice gold" data-act="s2siege" data-arg="${f.id}" ${ok?'':'disabled'}>Lay siege to the Great City<small>${ok?'Fill the Golden Horn with your ships and frighten the emperor into a treaty.':'You need a great fleet here: '+needShips(6)+' warships and '+needMen(200)+' men in this fleet (you have '+warShips(f)+' and '+fleetMen(f)+').'}</small></button>`;}
+ if(id==='constantinople'&&S.chapter>=5&&S.flags.treaty1&&!S.flags.treaty2){const ok=greatFleet(f);h+=`<button class="choice gold" data-act="s2treaty" data-arg="${f.id}" ${ok?'':'disabled'}>Demand a new treaty<small>${ok?(S.flags.pechHired?'With the Pechenegs riding beside you, the emperor may pay rather than fight.':'Without allies on land, the emperor may trust to his fire-ships.'):'You need a great fleet here: '+needShips(6)+' warships and '+needMen(200)+' men in this fleet.'}</small></button>`;}
  if(id==='itil'&&S.chapter>=4&&!S.flags.khPass)h+=`<button class="choice gold" data-act="s2pass" data-arg="${f.id}">Ask the khagan for passage to the Caspian<small>The Volga mouth is his. He will want silver now or a share of the spoils later.</small></button>`;
  if(SET[id].kind==='camp'&&st.own==='pech'&&S.chapter>=5&&!S.flags.pechHired){const r=relOf(id);h+=`<button class="choice gold" data-act="s2pech" data-arg="${f.id}:${id}" ${purse(f)<150||r<-60?'disabled':''}>Win the Pechenegs to your war (150 silver and hostages)<small>${r<-60?'They hate you too much to listen. Send gifts first.':'Their horsemen will ride with you against the Greeks.'}</small></button>`;}
  return h;}
@@ -2935,13 +2941,13 @@ const CHAPTERS=SAGA_N===2?S2_CHAPTERS:[
   {t:'Take or tribute a place of the Danes, Svear or Vestfold',f:()=>holdings().some(id=>KINGS.includes(S.sets[id].orig))},
   {t:'Be hailed king (900 renown, 6 holdings)',f:()=>rank()>=3}],reward:()=>{S.res.silver+=200;addRenown(40,'the sea-king\'s crown');}},
  {title:'V. The East Way',intro:'Svear and Gotlanders have sailed east for generations. Beyond the Gulf of Finland and up the Neva lies Lake Ladoga, and at Aldeigjuborg the river roads begin: to the Slavs, the Khazars, the silver of the Caliphate and the walls of Miklagarðr. Muster a great fleet and open the way.',goals:[
-  {t:'Muster a fleet of 4 war-ships (karvi, snekkja or skeið; knarrs do not count) and 120 warriors',f:()=>!!S.flags.eastMuster||S.fleets.some(f=>warShips(f)>=4&&fleetMen(f)>=120),p:()=>{if(S.flags.eastMuster)return'done';let b=null;for(const f of S.fleets)if(!b||warShips(f)*1000+fleetMen(f)>warShips(b)*1000+fleetMen(b))b=f;return b?`best fleet: ${warShips(b)}/4 war-ships, ${fleetMen(b)}/120 men`:'no fleet at sea';}},
-  {t:'Bring 4 war-ships and 100+ warriors to Aldeigjuborg on Lake Ladoga',f:()=>!!S.flags.eastFleet,p:()=>{if(S.flags.eastFleet)return'done';const L=eastAtLadoga();return L.n?`at Aldeigjuborg now: ${L.ws}/4 war-ships, ${L.men}/100 men`:'none of your fleets is there yet';}},
+  {get t(){return`Muster a fleet of ${needShips(4)} war-ships (karvi, snekkja or skeið; knarrs do not count) and ${needMen(120,30)} warriors`;},f:()=>!!S.flags.eastMuster||S.fleets.some(f=>warShips(f)>=needShips(4)&&fleetMen(f)>=needMen(120,30)),p:()=>{if(S.flags.eastMuster)return'done';let b=null;for(const f of S.fleets)if(!b||warShips(f)*1000+fleetMen(f)>warShips(b)*1000+fleetMen(b))b=f;return b?`best fleet: ${warShips(b)}/${needShips(4)} war-ships, ${fleetMen(b)}/${needMen(120,30)} men`:'no fleet at sea';}},
+  {get t(){return`Bring ${needShips(4)} war-ships and ${needMen(100,30)}+ warriors to Aldeigjuborg on Lake Ladoga`;},f:()=>!!S.flags.eastFleet,p:()=>{if(S.flags.eastFleet)return'done';const L=eastAtLadoga();return L.n?`at Aldeigjuborg now: ${L.ws}/${needShips(4)} war-ships, ${L.men}/${needMen(100,30)} men`:'none of your fleets is there yet';}},
   {t:'Trade at Aldeigjuborg or Holmgarðr (go ashore, then Trade at the market)',f:()=>!!S.flags.tradedEast}],reward:()=>{addRenown(60,'opening the East Way');}},
 ];
 function eastAtLadoga(){const fl=S.fleets.filter(f=>f.at==='aldeigja');return{n:fl.length,ws:fl.reduce((a,f)=>a+warShips(f),0),men:fl.reduce((a,f)=>a+fleetMen(f),0)};}
-function checkChapter(){for(const f of S.fleets)if(warShips(f)>=4&&fleetMen(f)>=120)S.flags.eastMuster=1;
- const L=eastAtLadoga();if(!S.flags.eastFleet&&L.ws>=4&&L.men>=100){S.flags.eastMuster=1;S.flags.eastFleet=1;log('Your great fleet reaches Aldeigjuborg on Lake Ladoga.','hist');sideDirty=true;}
+function checkChapter(){for(const f of S.fleets)if(warShips(f)>=needShips(4)&&fleetMen(f)>=needMen(120,30))S.flags.eastMuster=1;
+ const L=eastAtLadoga();if(!S.flags.eastFleet&&L.ws>=needShips(4)&&L.men>=needMen(100,30)){S.flags.eastMuster=1;S.flags.eastFleet=1;log('Your great fleet reaches Aldeigjuborg on Lake Ladoga.','hist');sideDirty=true;}
  const ch=CHAPTERS[S.chapter];if(!ch||S.sagaDone||S.flags.chPending)return;if(ch.goals.every(g=>g.f())){S.flags.chPending=1;queueEvent(()=>{delete S.flags.chPending;ch.reward();S.chapter++;S.hist.push({y:year(),title:ch.title+' complete',text:ch.intro});log(`Chapter complete: ${ch.title}.`,'hist');
   if(S.chapter>=CHAPTERS.length&&SAGA_N===2){S.sagaDone=true;showEvent('Saga II complete: The River Road',`From Ladoga to the Black Sea the rivers are yours. The forest tribes pay you furs and wax each winter, the emperor in Miklagarðr has sworn treaties with you twice, and your ships have seen the Caspian shore. Your line rules the Rus. The rest of the sagas wait.`,[{t:'Rule on'},{t:'See the sagas to come',fn:()=>ACT.saga()}]);}
   else if(S.chapter>=CHAPTERS.length){S.sagaDone=true;saveLegacy();showEvent('Saga I complete: The Northlands',`The ships of ${S.kin} have rowed up the Neva and across Lake Ladoga. Aldeigjuborg's merchants weigh your silver and the Slavs and Finns learn your name. Your people will be called the Rus. The rivers south — to Holmgarðr, to Kænugarðr, to Miklagarðr — wait for the next saga.`,[{t:'Play on in the Northlands'},{t:'See the sagas to come',fn:()=>ACT.saga()}]);}
