@@ -895,11 +895,11 @@ function newGame(o){
 }
 
 /* ---- numbers ---- */
-const popCap=()=>[0,80,140,220][S.bld.hall];
+const popCap=()=>[0,80,140,220][S.bld.hall]+(seat2Ready()?HALL2.pop:0);
 function holdings(){return SETS.filter(s=>s.id!==S.home&&S.sets[s.id].own==='player').map(s=>s.id);}
 function rankFor(ren,h){let r=0;RANKS.forEach((R,i)=>{if(ren>=R.ren&&h>=R.hold)r=i;});return r;}
 const rank=()=>rankFor(S.renown,holdings().length);
-const hirdCap=()=>[0,20,40,70][S.bld.hall]+RANKS[rank()].hird+specHird();
+const hirdCap=()=>[0,20,40,70][S.bld.hall]+RANKS[rank()].hird+specHird()+(seat2Ready()?HALL2.hird:0);
 function totalMen(type){let n=type==='bondi'?0:(S[type]||0);for(const f of S.fleets)n+=f.men[type]||0;if(type==='hird')for(const id in S.sets)n+=S.sets[id].gar||0;return n;}
 function mouths(){let m=S.pop+S.thralls+S.hird+S.bow+S.berserk;for(const f of S.fleets)m+=fleetMen(f)+(f.captives||0);return m;}
 const armsBonus=()=>[0,.08,.16,.25][S.bld.smith]+Math.min(.15,S.swords/Math.max(10,totalMen('hird'))*.15);
@@ -910,7 +910,7 @@ function changeRel(id,d){const st=S.sets[id];if(st.own==='ind')st.rel=clamp(st.r
 function relWord(r){return r>=60?'Friends':r>=25?'Friendly':r>-15?'Wary':r>-50?'Hostile':'Blood-feud';}
 function facPower(f){let p=0;for(const s of SETS)if(S.sets[s.id].own===f)p+=S.sets[s.id].men;return p;}
 function homeDefense(){let d=S.hird+S.berserk*1.6+S.bow*.6+S.pop*.2*.6;for(const f of S.fleets)if(f.at===S.home)d+=fleetPower(f);return d*(1+[0,.3,.6,1][S.bld.wall]);}
-function setDefense(id){const st=S.sets[id],s=SET[id];if(id===S.home)return homeDefense();if(st.own==='player')return(st.gar*1.05*(hasSpec(id,'fort')?2:1)+(st.trib?st.men*.8:baseMen(s)*.3))*(1+.3*wallOf(s))*holdDefMult(id)*(1+.45*(st.pal||0));return st.men*.68*(1+.3*wallOf(s));}
+function setDefense(id){const st=S.sets[id],s=SET[id];if(id===S.home)return homeDefense();if(st.own==='player')return(st.gar*1.05*(hasSpec(id,'fort')?2:1)+(st.trib?st.men*.8:baseMen(s)*.3))*(1+.3*wallOf(s))*holdDefMult(id)*(1+.45*(st.pal||0))*(id===S.seat2?1.4:1);return st.men*.68*(1+.3*wallOf(s));}
 
 /* ---- daily tick ---- */
 let lastDay=-1;
@@ -933,8 +933,8 @@ function dayTick(){
  // winter sailing
  if(!season)for(const f of S.fleets){if(!f.path||!f.path.length)continue;const gale=has(fleetLeader(f),'seafarer')?.012:.025;for(const sh of fleetShips(f)){if(rnd()<gale){sh.hp-=ri(20,55);if(sh.hp<=0){shipLost(f,sh,'foundered in a winter gale');}else log(`A winter gale batters the ${sh.name}.`,'war');}}}
  // repairs
- for(const sh of S.ships){if(sh.hp<100){const f=sh.loc==='home'?null:fleetById(sh.loc);if(sh.loc==='home'||(f&&(f.at===S.home||(f.at&&S.sets[f.at].own==='player'&&hasSpec(f.at,'sheds')))))sh.hp=Math.min(100,sh.hp+3);}}
- if(SAGA_N===2)riverDaily();missionDaily();siegeDaily();if(d===DOY.harvest)harvest();
+ for(const sh of S.ships){if(sh.hp<100){const f=sh.loc==='home'?null:fleetById(sh.loc);if(sh.loc==='home'||(f&&(f.at===S.home||(f.at&&f.at===S.seat2&&seat2Ready())||(f.at&&S.sets[f.at].own==='player'&&hasSpec(f.at,'sheds')))))sh.hp=Math.min(100,sh.hp+3);}}
+ if(SAGA_N===2)riverDaily();missionDaily();siegeDaily();hall2Daily();if(d===DOY.harvest)harvest();
  if(d===DOY.midsummer)queueEvent(evThing);
  if(d===DOY.winterNights)queueEvent(evWinterNights);
  if(d===DOY.yule)queueEvent(evYule);
@@ -997,13 +997,13 @@ function moveFleets(dd){
   if(f.path&&f.path.length){const done=stepAlong(f,dd,fleetSpeed(f)*navFactor(f));if(SAGA_N===2)riverStep(f,dd);if(done){if(f.dest&&f.dest.set){const id=f.dest.set;f.dest=null;f.at=id;arrive(f,id);return;}}}
   reveal(f.x,f.y,80);}
 }
-function arrive(f,id){sideDirty=true;if(f.mission&&id!==S.home){missionArrive(f,id);return;}if(f.mission&&id===S.home){unloadHome(f);missionEnd(f);return;}if(SAGA_N===1&&(id==='aldeigja'||id==='holmgard')&&CHAPTERS[S.chapter]&&S.chapter===CHAPTERS.length-1&&!S.flags.tradedEast)toast('To finish the East Way, go ashore here and trade at the market (buy or sell anything).');if(id===S.home){unloadHome(f);return;}if(S.settings.autoPauseArrive)setPaused(true);SEL={t:'fleet',id:f.id};openArrival(f,id);}
-function unloadHome(f){const parts=[];if(f.casLoot){S.flags.casHome=1;f.casLoot=0;}if(f.silver){S.res.silver+=f.silver;parts.push(`${Math.round(f.silver)} silver`);f.silver=0;}
+function arrive(f,id){sideDirty=true;if(f.mission&&id!==S.home){missionArrive(f,id);return;}if(f.mission&&id===S.home){unloadHome(f);missionEnd(f);return;}if(SAGA_N===1&&(id==='aldeigja'||id==='holmgard')&&CHAPTERS[S.chapter]&&S.chapter===CHAPTERS.length-1&&!S.flags.tradedEast)toast('To finish the East Way, go ashore here and trade at the market (buy or sell anything).');if(id===S.home){unloadHome(f);return;}if(id===S.seat2&&seat2Ready())unloadHome(f,id);if(S.settings.autoPauseArrive)setPaused(true);SEL={t:'fleet',id:f.id};openArrival(f,id);}
+function unloadHome(f,where){const parts=[];if(f.casLoot){S.flags.casHome=1;f.casLoot=0;}if(f.silver){S.res.silver+=f.silver;parts.push(`${Math.round(f.silver)} silver`);f.silver=0;}
  for(const g in f.cargo){const q=f.cargo[g];if(!q)continue;if(GOODS[g].food){S.res.food+=q*GOODS[g].food;parts.push(`${q*GOODS[g].food} food`);}else if(g==='iron'){S.res.iron+=q;parts.push(`${q} iron`);}else if(g==='timber'){S.res.timber+=q*5;parts.push(`${q*5} timber`);}else if(g==='swords'){S.swords+=q;parts.push(`${q} swords for the hird`);}else{S.store[g]=(S.store[g]||0)+q;parts.push(`${q} ${GOODS[g].n.toLowerCase()}`);}}
  f.cargo={};if(f.food){S.res.food+=f.food;parts.push(`${Math.round(f.food)} food`);f.food=0;}
  if(f.captives){S.thralls+=f.captives;parts.push(`${f.captives} captives as thralls`);f.captives=0;}
  if(f.men.bondi){S.pop+=f.men.bondi;f.men.bondi=0;}
- log(`${f.name} returns to ${SET[S.home].name}${parts.length?' bringing '+parts.join(', '):''}.`,'good');if(parts.length)toast(`${f.name} is home: ${parts.join(', ')}.`);
+ log(`${f.name} ${where?'unloads at':'returns to'} ${SET[where||S.home].name}${parts.length?' bringing '+parts.join(', '):''}.`,'good');if(parts.length)toast(`${f.name} is home: ${parts.join(', ')}.`);
  if(f.chief&&!S.flags.toldDock){S.flags.toldDock=1;}}
 function disbandFleet(f){if(f.at!==S.home)return;unloadHome(f);S.hird+=f.men.hird||0;S.bow+=f.men.bow||0;S.berserk+=f.men.berserk||0;for(const sh of fleetShips(f))sh.loc='home';S.fleets=S.fleets.filter(x=>x!==f);if(SEL&&SEL.t==='fleet'&&SEL.id===f.id)SEL={t:'set',id:S.home};log(`${f.name} is drawn up on the beach; the men go home.`);sideDirty=true;}
 function chiefFleet(){return S.fleets.find(f=>f.chief);}
@@ -1257,6 +1257,7 @@ function openArrival(f,id){const s=SET[id],st=S.sets[id];st.known=true;const r=r
  if(st.own==='player'){h+=`<p>${esc(s.name)} is ${st.trib?'your tributary':'your holding'}.</p>`;
   if(!st.trib)h+=`<h3>Garrison: ${st.gar} hirdmen <span class="small">(at least ${minGar(id)} must stay)</span></h3><p class="small">A garrison keeps the place loyal and guards it against raiders. Hirdmen left here are still paid from your treasury.</p><div class="row"><button data-act="gar" data-arg="${f.id}:${id}:5" ${f.men.hird<5?'disabled':''}>Leave 5 hirdmen</button><button data-act="gar" data-arg="${f.id}:${id}:-5" ${st.gar-5<minGar(id)||fleetMen(f)+5>fleetSeats(f)?'disabled':''}>Take 5 aboard</button></div>`;
   if(st.trib)h+=`<h3>Tributary</h3><p class="small">Their own chief rules and pays you half the yield. Leave a garrison to rule it directly: full yield and plots you can develop, but you must defend it.</p><div class="row">${[5,10,20].filter(n=>n>=minGar(id)).map(n=>`<button data-act="directrule" data-arg="${f.id}:${id}:${n}" ${f.men.hird<n?'disabled':''}>Rule directly (leave ${n} hirdmen)</button>`).join('')}</div>`;
+  h+=hall2ArrivalHTML(f,id);
   if(s.kind==='market')h+=`<div class="row" style="margin-top:8px"><button data-act="market" data-arg="${f.id}:${id}">Trade at the market</button></div>`;
   h+=`<div class="row" style="margin-top:12px"><button class="alt" data-act="close">Back to the map</button></div>`;showModal(h);return;}
  const fp=Math.round(fleetPower(f)),dp=Math.round(setDefense(id));
@@ -1819,6 +1820,31 @@ function sanDeeds(d){const o={};if(d&&typeof d==='object')for(const k of['church
 function sanSiege(g){if(!g||typeof g!=='object'||typeof g.id!=='string'||!SET[g.id])return null;const N=(v,lo,hi,d)=>{v=+v;return isFinite(v)?Math.min(hi,Math.max(lo,v)):d;};
  return{id:g.id,start:N(g.start,-1e6,1e7,0),men0:N(g.men0,0,1e5,10),ram:g.ram?1:0,ladders:g.ladders?1:0,work:g.work==='ram'||g.work==='ladders'?g.work:null,left:N(g.left,0,10,0),bribeTried:g.bribeTried?1:0,open:g.open?1:0,relief:g.relief?1:0,asked:g.asked?1:0};}
 function sanFeuds(L){if(!Array.isArray(L))return[];return L.slice(0,MAX_FEUDS).filter(F=>F&&typeof F.id==='string'&&SET[F.id]&&(F.dir==='us'||F.dir==='them')).map(F=>({dir:F.dir,id:F.id,fam:String(F.fam||'their kin').slice(0,40),heat:Math.max(1,Math.min(5,+F.heat||1)),since:Math.max(500,Math.min(1300,+F.since||800)),gen:Math.max(1,Math.min(99,+F.gen||1)),last:+F.last||0,why:String(F.why||'').slice(0,140),shamed:F.shamed?1:0}));}
+
+/* ================= SECOND HALL ================= */
+// Build a hall in a great town you hold (size 3, ruled directly) and it becomes your second seat:
+// fleets unload plunder there, ships are repaired, warriors are raised straight into the fleets in
+// harbour, and the realm can keep more folk and a bigger hird.
+const HALL2={silver:300,timber:120,days:50,hird:40,pop:60};
+const seat2Ready=()=>!!(S.seat2&&S.sets[S.seat2]&&S.sets[S.seat2].own==='player'&&!S.sets[S.seat2].trib);
+function hall2Eligible(id){const s=SET[id],st=S.sets[id];return id!==S.home&&st.own==='player'&&!st.trib&&!st.fief&&s.size>=3;}
+function hall2Why(id){if(S.seat2)return`You already have a second hall at ${SET[S.seat2].name}.`;if(S.seat2Build)return`Your builders are already at work at ${SET[S.seat2Build.id].name}.`;
+ if(S.res.silver<HALL2.silver||S.res.timber<HALL2.timber)return`Needs ${HALL2.silver} silver and ${HALL2.timber} timber (you have ${Math.floor(S.res.silver)} and ${Math.floor(S.res.timber)}).`;return'';}
+ACT.hall2build=id=>{if(!hall2Eligible(id)||hall2Why(id))return;S.res.silver-=HALL2.silver;S.res.timber-=HALL2.timber;S.seat2Build={id,left:HALL2.days};log(`Your builders begin a great hall at ${SET[id].name}.`,'good');toast(`Building a hall at ${SET[id].name}: ${HALL2.days} days.`);closeModal();sideDirty=true;};
+function hall2Daily(){if(S.seat2Build){const b=S.seat2Build;if(!hall2Eligible(b.id)){log(`The building of your hall at ${SET[b.id].name} is abandoned.`,'war');S.seat2Build=null;}else if(--b.left<=0){S.seat2=b.id;S.seat2Build=null;log(`Your hall at ${SET[b.id].name} is finished. It is your second seat.`,'hist');S.hist.push({y:year(),title:'A second hall',text:`A great hall was raised at ${SET[b.id].name}.`});
+   queueEvent(()=>showEvent(`A hall at ${SET[b.id].name}`,`The roof-beams are up and the high seat carved. ${SET[b.id].name} is your second seat: your fleets can unload and refit there, warriors can be raised there, and the realm can keep ${HALL2.pop} more folk and ${HALL2.hird} more hirdmen.`,[{t:'Feast in the new hall'}]));}}
+ if(S.seat2&&!seat2Ready()){log(`Your second hall at ${SET[S.seat2].name} is lost with the town.`,'war');S.seat2=null;}}
+// recruiting straight into a fleet in the second hall's harbour (same costs and caps as at home)
+function h2Room(f,k){const seats=fleetSeats(f)-fleetMen(f);let cap=k==='hird'?hirdCap()-totalMen('hird'):k==='bow'?Math.floor(hirdCap()/2)+5-totalMen('bow'):k==='berserk'?berserkCap()-totalMen('berserk'):Math.floor(S.pop-25);
+ const c=RECRUIT[k];if(c){cap=Math.min(cap,Math.floor(S.res.silver/c.silver),c.iron?Math.floor(S.res.iron/c.iron):999,Math.floor(S.pop-15));}return Math.max(0,Math.min(seats,cap));}
+ACT.h2rec=a=>{const[fid,k,n0]=a.split(':');const f=fleetById(+fid);if(!f||f.at!==S.seat2||!seat2Ready())return;const n=Math.min(+n0,h2Room(f,k));
+ if(n<=0){toast(fleetSeats(f)<=fleetMen(f)?'No free seats in this fleet.':k==='bondi'?'Too few free folk: 25 must stay to work the land.':'You cannot raise more of these now (cap, silver, iron or folk).');return;}
+ const c=RECRUIT[k];if(c){S.res.silver-=c.silver*n;S.res.iron-=(c.iron||0)*n;const old=totalMen(k);S.vet[k]=(S.vet[k]||0)*old/Math.max(1,old+n);}S.pop-=n;f.men[k]=(f.men[k]||0)+n;sideDirty=true;openArrival(f,f.at);};
+function hall2ArrivalHTML(f,id){if(id===S.seat2&&seat2Ready()){const row=k=>{const r=h2Room(f,k);const c=RECRUIT[k];return`<tr><td><b>${UT[k].n}</b> <span class="small">${c?c.silver+' silver'+(c.iron?', 1 iron':''):'free folk'} each</span></td><td>${[5,10].map(n=>`<button class="sm" data-act="h2rec" data-arg="${f.id}:${k}:${n}" ${r>0?'':'disabled'}>+${Math.min(n,r)||n}</button>`).join(' ')} <span class="small">room for ${r}</span></td></tr>`;};
+  return`<h3>Your second hall</h3><p class="small">Plunder is unloaded into your stores here and damaged ships are repaired in the harbour. Raise warriors straight into ${esc(f.name)} (${fleetMen(f)}/${fleetSeats(f)} seats). Hird ${totalMen('hird')}/${hirdCap()}.</p><table class="t">${['hird','berserk','bow','bondi'].map(row).join('')}</table><div class="row"><button class="sm alt" data-act="hall" data-arg="war">Open the hall</button></div>`;}
+ if(!hall2Eligible(id))return'';if(S.seat2Build&&S.seat2Build.id===id)return`<h3>Second hall</h3><p class="small">Your builders are raising a hall here: ${S.seat2Build.left} days left.</p>`;const why=hall2Why(id);
+ return`<h3>Second hall</h3><p class="small">Raise a great hall here and make ${esc(SET[id].name)} your second seat: fleets unload and repair here, you can raise warriors here, and the realm keeps ${HALL2.pop} more folk and ${HALL2.hird} more hirdmen. The town is also harder to take.</p><div class="row"><button class="gold" data-act="hall2build" data-arg="${id}" ${why?'disabled':''}>Build a hall (${HALL2.silver} silver, ${HALL2.timber} timber, ${HALL2.days} days)</button></div>${why?`<p class="small">${esc(why)}</p>`:''}`;}
+function sanSeat2(n,o){n.seat2=typeof o.seat2==='string'&&SET[o.seat2]?o.seat2:null;const b=o.seat2Build;n.seat2Build=b&&typeof b.id==='string'&&SET[b.id]?{id:b.id,left:Math.max(0,Math.min(HALL2.days,+b.left||0))}:null;}
 
 /* ================= TOWN PICTURES ================= */
 // A small painted scene for each place, drawn from what we know about it:
@@ -3001,7 +3027,7 @@ function sanitizeSave(o){if(!o||typeof o!=='object')throw new Error('not a save'
  n.stats={};for(const k of['raids','raidWins','conquests','battles','battleWins','trades','profit','discovered','captured','voyEast','tribs','poliudie'])n.stats[k]=num(o.stats&&o.stats[k],0,1e9,0);
  n.flags={};if(o.flags&&typeof o.flags==='object')for(const k of Object.keys(o.flags).slice(0,300))if(/^[A-Za-z0-9_]{1,30}$/.test(k)&&k!=='dying'&&k!=='chPending'){const v=o.flags[k];n.flags[k]=typeof v==='number'&&isFinite(v)?v:v===true?1:0;}
  n.hist=(Array.isArray(o.hist)?o.hist.slice(0,80):[]).map(h=>({y:int(h&&h.y,500,1300,800),title:str(h&&h.title,100,''),text:str(h&&h.text,800,'')}));
- n.sagaDone=bool(o.sagaDone);n.faith=o.faith==='christ'?'christ':'old';n.faithY=int(o.faithY,500,1300,800);n.blot=num(o.blot,-1e6,1e7,-999);n.lastBlotY=int(o.lastBlotY,0,1300,0);n.feuds=sanFeuds(o.feuds);n.settings={autoPauseArrive:o.settings?o.settings.autoPauseArrive!==false:true};
+ n.sagaDone=bool(o.sagaDone);sanSeat2(n,o);n.faith=o.faith==='christ'?'christ':'old';n.faithY=int(o.faithY,500,1300,800);n.blot=num(o.blot,-1e6,1e7,-999);n.lastBlotY=int(o.lastBlotY,0,1300,0);n.feuds=sanFeuds(o.feuds);n.settings={autoPauseArrive:o.settings?o.settings.autoPauseArrive!==false:true};
  n.capts=(Array.isArray(o.capts)?o.capts.slice(0,MAX_CAPTS):[]).map(c=>c&&typeof c==='object'?{id:int(c.id,1,1e9,0),name:str(c.name,30,'Ulf'),nick:str(c.nick,30,''),born:num(c.born,500,1300,770),son:bool(c.son),traits:(Array.isArray(c.traits)?c.traits:[]).filter(t=>own(TRAITS,t)).slice(0,8),loy:num(c.loy,0,100,50),xp:num(c.xp,0,1e4,0),deeds:sanDeeds(c.deeds)}:null).filter(c=>c&&c.id&&c.traits.length);
  const cids=new Set(n.capts.map(c=>c.id));for(const f of n.fleets)if(f.capt&&(!cids.has(f.capt)||f.chief))f.capt=null;for(const id in n.sets){const q=n.sets[id];if(q.stew&&(!cids.has(q.stew)||q.own!=='player'))q.stew=0;}
  n.vet={};for(const k of['hird','bow','berserk','bondi'])n.vet[k]=num(o.vet&&o.vet[k],0,100,0);
