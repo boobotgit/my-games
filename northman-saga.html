@@ -753,11 +753,17 @@ function drawBanner(x,y,own,col,size){if(cam.z<.45)return;const s=clamp(cam.z*.9
  const m=BANNER_MARK[own];if(m){const c=parseInt((col||'#888').slice(1),16);const lum=((c>>16)&255)*.3+((c>>8)&255)*.59+(c&255)*.11;ctx.fillStyle=lum>140?'#1b140e':'#f3e6c6';ctx.font=`bold ${Math.round(8.5*s)}px Cinzel,serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(m,x+cw*.42,y-H+ch*.52+wave*.3);}
  ctx.fillStyle='#c8a040';ctx.beginPath();ctx.arc(x,y-H,1.6*s,0,6.28);ctx.fill();ctx.restore();ctx.textAlign='center';ctx.textBaseline='top';}
 function drawOneShip(x,y,s,col,hostile){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle='#3a2414';ctx.beginPath();ctx.moveTo(-11,2);ctx.quadraticCurveTo(0,9,11,2);ctx.lineTo(13,-3);ctx.lineTo(9,1);ctx.lineTo(-9,1);ctx.lineTo(-13,-3);ctx.closePath();ctx.fill();ctx.fillStyle=col;ctx.fillRect(-6,-13,12,11);ctx.strokeStyle='#2a1a10';ctx.lineWidth=1;ctx.strokeRect(-6,-13,12,11);if(col==='#f0c64a'||hostile){ctx.strokeStyle=hostile?'#3a0d08':'#9b3520';ctx.beginPath();for(let k=-4;k<=4;k+=4){ctx.moveTo(k,-13);ctx.lineTo(k,-2);}ctx.stroke();}ctx.restore();}
-function pickAt(sx,sy){const hit=[];for(const f of S.fleets){const p=w2s(f.x,f.y);const d=Math.hypot(p.x-sx,p.y-sy+4);if(d<16)hit.push({t:'fleet',id:f.id,d});}
+function pickAt(sx,sy){return pickAll(sx,sy)[0]||null;}
+function pickAll(sx,sy){const hit=[];for(const f of S.fleets){const p=w2s(f.x,f.y);const d=Math.hypot(p.x-sx,p.y-sy+4);if(d<16)hit.push({t:'fleet',id:f.id,d});}
  for(const a of S.ai){if(!aiVisible(a))continue;const p=w2s(a.x,a.y);const d=Math.hypot(p.x-sx,p.y-sy+4);if(d<15)hit.push({t:'ai',id:a.id,d:d+1});}
  for(const s of SETS){const st=S.sets[s.id];if(!st.known&&!st.rumor)continue;const g=SG[s.id];const p=w2s(g.x,g.y);const d=Math.hypot(p.x-sx,p.y-sy);if(d<13)hit.push({t:'set',id:s.id,d:d+2});}
- hit.sort((a,b)=>a.d-b.d);return hit[0]||null;}
-function mapClick(w,sx,sy){const h=pickAt(sx,sy);if(h){if(h.t==='ai'&&SEL&&SEL.t==='fleet'){const f=fleetById(SEL.id);if(f&&f.state!=='battle'){select(h);return;}}select(h);}else select(null);}
+ hit.sort((a,b)=>a.d-b.d);return hit;}
+let LASTCLK=null,CYCLE_HINT=0;
+function pickLabel(h){if(h.t==='set')return SET[h.id].name;if(h.t==='fleet'){const f=fleetById(h.id);return f?f.name:'your fleet';}const a=S.ai.find(x=>x.id===h.id);return a?(a.kind==='trade'?'the merchant ships':raidName(a)):'the ships';}
+function mapClick(w,sx,sy){const L=pickAll(sx,sy);if(!L.length){LASTCLK=null;select(null);return;}let h=L[0];
+ const same=LASTCLK&&Math.hypot(sx-LASTCLK.x,sy-LASTCLK.y)<14;if(same&&SEL&&L.length>1){const i=L.findIndex(x=>x.t===SEL.t&&x.id===SEL.id);if(i>=0)h=L[(i+1)%L.length];}
+ LASTCLK={x:sx,y:sy};select(h);
+ if(L.length>1&&CYCLE_HINT<2){CYCLE_HINT++;const i=L.indexOf(h);toast(`${L.length} things are here. Click the same spot again to select ${pickLabel(L[(i+1)%L.length])}.`);}}
 function mapRightClick(w,sx,sy){const f=SEL&&SEL.t==='fleet'?fleetById(SEL.id):null;if(!f){toast('Select one of your fleets first, then right-click where it should sail.');return;}
  const h=pickAt(sx,sy);if(h&&h.t==='set'){orderSail(f,h.id);return;}if(h&&h.t==='ai'){orderChase(f,h.id);return;}
  const c=cellAt(w.x,w.y);if(c<0||!NAV[c]){const n=nearestNav(w.x,w.y,60);if(n<0){toast('No sea leads there.');return;}const q=cellCenter(n);toast('That is land. Sailing as close as the sea allows.');orderSailPoint(f,q.x,q.y);return;}orderSailPoint(f,w.x,w.y);}
@@ -1167,7 +1173,7 @@ ACT.felaunch=()=>{let f=FE.fid?fleetById(FE.fid):null;const at=FE.at||S.home;con
 
 /* ================= ARRIVAL ================= */
 function openArrival(f,id){CITYHALL=null;const s=SET[id],st=S.sets[id];st.known=true;const r=relOf(id);let h=`<button class="x" data-act="close">✕</button><h2>${esc(f.name)} at ${esc(s.name)}</h2>`;
- if(st.own==='player'){h+=`<p>${esc(s.name)} is ${st.trib?'your tributary':'your holding'}.</p>`;
+ if(st.own==='player'){h+=`<p>${esc(s.name)} is ${st.trib?'your tributary':'your holding'}.</p>`+reliefHTML(f,id);
   if(!st.trib)h+=`<h3>Garrison: ${st.gar} hirdmen <span class="small">(at least ${minGar(id)} must stay)</span></h3><p class="small">A garrison keeps the place loyal and guards it against raiders. Hirdmen left here are still paid from your treasury.</p><div class="row"><button data-act="gar" data-arg="${f.id}:${id}:5" ${f.men.hird<5?'disabled':''}>Leave 5 hirdmen</button><button data-act="gar" data-arg="${f.id}:${id}:-5" ${st.gar-5<minGar(id)||fleetMen(f)+5>fleetSeats(f)?'disabled':''}>Take 5 aboard</button></div>`;
   if(st.trib)h+=`<h3>Tributary</h3><p class="small">Their own chief rules and pays you half the yield. Leave a garrison to rule it directly: full yield and plots you can develop, but you must defend it.</p><div class="row">${[5,10,20].filter(n=>n>=minGar(id)).map(n=>`<button data-act="directrule" data-arg="${f.id}:${id}:${n}" ${f.men.hird<n?'disabled':''}>Rule directly (leave ${n} hirdmen)</button>`).join('')}</div>`;
   h+=hall2ArrivalHTML(f,id);
@@ -1789,15 +1795,23 @@ function raidSiegeStart(a){const id=a.target,s=SET[id];const days=holdSiegeDays(
  Object.assign(a,{besiege:id,until:S.t+days,held:true,path:[],x:g.x,y:g.y});S.ai.push(a);
  log(`${raidName(a)} lays siege to ${s.name}. Behind its walls the garrison can hold out about ${days} days.`,'war');toast(`${s.name} is besieged! The garrison can hold about ${days} days.`);setPaused(true);
  queueEvent(()=>showEvent(`${s.name} is besieged`,`${raidName(a)} has come ashore at ${s.name} with about ${a.men} men and dug in around the walls. Your garrison of ${S.sets[id].gar} has shut the gates. Behind ${S.sets[id].pal?'your palisade':'its walls'} they can hold about ${days} days. Each day the attackers lose men at the walls. Sail a fleet there to break the siege, or trust the walls.`,[{t:'Show me the town',fn:()=>{SEL={t:'set',id};sideDirty=true;}},{t:'Trust the walls'}]));}
+function breakSiege(f,a){if(!f||!a||!S.ai.includes(a))return false;const id=a.besiege,st=S.sets[id];const sally=Math.round(st.gar*.6);const foe={kind:'war',fac:a.fac==='sea'?'ind':a.fac,men:Math.max(5,a.men-sally),ships:0,land:1};
+ const r=seaFight(f,foe);if(r.win){S.ai=S.ai.filter(x=>x!==a);addRenown(10+Math.round(a.men/10),`breaking the siege of ${SET[id].name}`);S.stats.battleWins++;log(`${f.name} and the garrison of ${SET[id].name} break the siege! ${raidName(a)} flees to the ships. You lost ${r.dead} men.`,'good');toast(`The siege of ${SET[id].name} is broken!`);}
+ else{a.men=Math.max(5,Math.round(a.men*Math.max(.5,r.eLeft)));log(`${f.name} fails to break the siege of ${SET[id].name} and loses ${r.dead} men.`,'war');toast(`${f.name} could not break the siege. You lost ${r.dead} men.`);}sideDirty=true;return r.win;}
+function reliefHTML(f,id){const st=S.sets[id],g=SG[id];let h='';const sg=S.ai.find(a=>a.besiege===id);
+ if(sg){const sally=Math.round(st.gar*.6);h+=`<h3>${esc(SET[id].name)} is under siege</h3><button class="choice red" data-act="breaksiege" data-arg="${f.id}:${sg.id}" ${fleetMen(f)>0?'':'disabled'}>Break the siege<small>Attack ${esc(raidName(sg))} in the siege lines (about ${sg.men} men). Your garrison sallies out with about ${sally}. Your strength ${Math.round(fleetPower(f))}.</small></button>`;}
+ for(const a of S.ai){if(a===sg||a.kind==='trade'||!aiVisible(a)||Math.hypot(a.x-g.x,a.y-g.y)>40)continue;h+=`<button class="choice red" data-act="chasefoe" data-arg="${f.id}:${a.id}">Attack ${esc(raidName(a))}<small>Their ships lie off the coast here (about ${a.men} men). Put out and fall on them.</small></button>`;}
+ return h;}
+ACT.breaksiege=x=>{const[fid,aid]=x.split(':').map(Number);const f=fleetById(fid),a=S.ai.find(q=>q.id===aid);if(!f||!a||f.at!==a.besiege){closeModal();return;}const id=a.besiege;breakSiege(f,a);if(S.fleets.includes(f)&&f.at===id)openArrival(f,id);else closeModal();};
+ACT.chasefoe=x=>{const[fid,aid]=x.split(':').map(Number);const f=fleetById(fid);if(!f||!S.ai.some(q=>q.id===aid))return;closeModal();SEL={t:'fleet',id:f.id};orderChase(f,aid);};
 function raidSiegeDaily(){for(const a of S.ai.slice()){if(!a.besiege)continue;const id=a.besiege,st=S.sets[id];
   if(st.own!=='player'){S.ai=S.ai.filter(x=>x!==a);continue;}
   // the walls bleed the attackers; hunger and arrows thin the garrison a little
   const wl=wallOf(SET[id])+(st.pal||0)+(hasSpec(id,'fort')?1:0)+(isHall2(id)?1:0);a.men=Math.max(5,Math.round(a.men*(1-.006*wl-.004)));if(rnd()<.12&&st.gar>2)st.gar--;
   // a fleet of yours in the harbour can break the siege
   const f=S.fleets.find(q=>q.at===id&&q.state!=='battle'&&fleetMen(q)>0);
-  if(f&&S.t-(a.offered||-99)>=5){a.offered=S.t;const sally=Math.round(st.gar*.6);const foe={kind:'war',fac:a.fac==='sea'?'ind':a.fac,men:Math.max(5,a.men-sally),ships:0,land:1};
-   const fight=()=>{const r=seaFight(f,foe);if(r.win){S.ai=S.ai.filter(x=>x!==a);addRenown(10+Math.round(a.men/10),`breaking the siege of ${SET[id].name}`);S.stats.battleWins++;log(`${f.name} and the garrison of ${SET[id].name} break the siege! ${raidName(a)} flees to the ships. You lost ${r.dead} men.`,'good');toast(`The siege of ${SET[id].name} is broken!`);}
-    else{a.men=Math.max(5,Math.round(a.men*Math.max(.5,r.eLeft)));log(`${f.name} fails to break the siege of ${SET[id].name} and loses ${r.dead} men.`,'war');}sideDirty=true;};
+  if(f&&S.t-(a.offered||-99)>=5){a.offered=S.t;const sally=Math.round(st.gar*.6);
+   const fight=()=>breakSiege(f,a);
    if(f.mission){if(fleetPower(f)>a.men)fight();continue;}
    setPaused(true);queueEvent(()=>{if(!S.ai.includes(a))return;showEvent(`Break the siege of ${SET[id].name}`,`${f.name} lies in the harbour. ${raidName(a)} still has about ${a.men} men in the siege lines; your garrison (${st.gar}) will sally out when you attack. Your strength ${Math.round(fleetPower(f))} with about ${sally} from the walls, theirs about ${a.men}.`,[{t:'Attack the siege lines',cls:'red',fn:fight},{t:'Wait'}]);});continue;}
   // last assault when the time runs out
