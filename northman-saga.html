@@ -1079,7 +1079,9 @@ ACT.chase=a=>{const[f,x]=a.split(':').map(Number);const fl=fleetById(f);if(fl){o
 ACT.gohome=a=>{const f=fleetById(+a);if(f)orderSail(f,S.home);};
 ACT.stopfleet=a=>{const f=fleetById(+a);if(f){f.path=[];f.dest=null;f.chase=null;sideDirty=true;}};
 ACT.visit=a=>{const f=fleetById(+a);if(f&&f.at)openArrival(f,f.at);};
-ACT.disband=a=>{const f=fleetById(+a);if(f)disbandFleet(f);};
+ACT.disband=a=>{const f=fleetById(+a);if(!f)return;const at=f.at,n=fleetShips(f).length,m=fleetMen(f),nm=f.name;disbandFleet(f);if(S.fleets.includes(f)||!at)return;
+ toast(`${nm} is disbanded at ${SET[at].name}: ${n} ship${n===1?' is':'s are'} drawn up${m?` and ${m} men come ashore`:''}.`);
+ if(modalOpen&&CITYHALL===at)showModal(cityHallHTML(at));};
 
 /* ================= HALL ================= */
 let hallTab='bld';
