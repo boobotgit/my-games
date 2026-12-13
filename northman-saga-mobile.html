@@ -1251,7 +1251,7 @@ ACT.felaunch=()=>{let f=FE.fid?fleetById(FE.fid):null;const at=FE.at||S.home;con
  f.cargo={};for(const k in FE.cargo){if(k==='timber'){const q=Math.min(FE.cargo.timber,Math.floor(Math.max(0,S.res.timber-20)/5));if(q>0){f.cargo.timber=q;S.res.timber-=q*5;}continue;}if(k==='grain'){const q=Math.min(FE.cargo.grain,Math.floor(Math.max(0,S.res.food-300)/20));if(q>0){f.cargo.grain=q;S.res.food-=q*20;}continue;}const q=Math.min(FE.cargo[k],S.store[k]||0);if(q>0){f.cargo[k]=q;S.store[k]-=q;}}
  f.chief=FE.lead==='chief'&&(!chiefFleet()||chiefFleet()===f);const cpt=!f.chief&&FE.lead?captById(FE.lead):null;f.capt=cpt&&(captFree(cpt)||f.capt===cpt.id)?cpt.id:null;const lead=fleetShips(f)[0];f.name=(f.chief?rulerName(S.ruler).split(' ')[0]+"'s fleet":f.capt?captById(f.capt).name+"'s fleet":'Fleet of the '+(lead?lead.name:'North'));
  if(!fleetShips(f).length){S.fleets=S.fleets.filter(x=>x!==f);closeModal();return;}
- const mk=f.capt&&FE.mission&&missionDays()>=20?FE.mission:null;f.mission=mk?newMission(mk):null;if(f.mission){f.mission.men0=fleetMen(f);f.name=captById(f.capt).name+"'s "+(mk==='pirate'?'sea-wolves':mk==='raid'?'raiders':'tribute fleet');}
+ const mk=f.capt&&FE.mission&&missionDays()>=20?FE.mission:null;f.mission=mk?newMission(mk):null;if(mk==='trade'){const c=tradeCapital();S.res.silver-=c;f.silver+=c;f.mission.cap0=c;}if(f.mission){f.mission.men0=fleetMen(f);f.name=captById(f.capt).name+"'s "+(mk==='pirate'?'sea-wolves':mk==='raid'?'raiders':mk==='trade'?'merchant fleet':'tribute fleet');}
  SEL={t:'fleet',id:f.id};FE=null;closeModal();if(f.mission){toast(`${f.name} sails on ${MISSIONS[mk].n.toLowerCase()} orders for ${missionDays()} days.`);log(`${f.name} puts to sea on ${MISSIONS[mk].n.toLowerCase()} orders.`);if(S.paused)setPaused(false);missionTick(f);}else toast(`${f.name} is ready. Tap a place on the map, then "Send a fleet".`);};
 
 /* ================= ARRIVAL ================= */
@@ -1589,7 +1589,8 @@ function townArtKey2(id){const s=SET[id];if(['kiev','chernigov','polotsk','lyube
 const MISSIONS={
  raid:{n:'Raid',d:'Falls on villages and monasteries he thinks he can take, strips them and moves on.'},
  pirate:{n:'Go pirating',d:'Hunts merchant ships on the sea roads, and fights war-fleets only if he is the stronger.'},
- tribute:{n:'Take tribute',d:'Sails to weaker places and demands they pay or swear tribute to you. Fights only to defend himself.'}};
+ tribute:{n:'Take tribute',d:'Sails to weaker places and demands they pay or swear tribute to you. Fights only to defend himself.'},
+ trade:{n:'Trade',d:'Takes up to 300 silver from the treasury and sails from market to market, buying cheap and selling dear. Avoids fights.'}};
 const MISSION_DAYS=110;
 function missionDays(){const d=doy();return isSailSeason(d)?Math.min(MISSION_DAYS,304-d):0;}
 function newMission(kind){return{kind,start:S.t,until:S.t+missionDays(),men0:0,phase:'out',wait:0,chaseT:0,tried:[],t:{silver:0,captives:0,goods:{},food:0,prizes:0,raids:0,won:0,tribs:0,scot:0,dead:0,seaWins:0},notes:[]};}
@@ -1609,8 +1610,9 @@ function missionTick(f){const m=f.mission;if(!m||f.state==='battle'||battleOn||m
  const men=fleetMen(f);const cautious=has(lead,'cautious');
  if(S.t>=m.until||!isSailSeason(doy())){mHome(f,'The sailing season is ending; he turns for home.');return;}
  if(men<m.men0*(cautious?.7:.55)){mHome(f,'He has lost too many men to go on and turns for home.');return;}
- if(cargoUsed(f)>=fleetCargoCap(f)*.9){mHome(f,'The hold is full; he turns for home.');return;}
+ if(m.kind!=='trade'&&cargoUsed(f)>=fleetCargoCap(f)*.9){mHome(f,'The hold is full; he turns for home.');return;}
  if(m.wait>0){m.wait--;return;}
+ if(m.kind==='trade'){tradeTick(f);return;}
  const P=fleetPower(f)*mTraitMult(lead);
  if(m.kind==='raid'){const c=mCandidates(f,(id,s,st)=>S.t-(st.raided||-999)>150&&!(s.fac==='cas'&&!S.flags.khPass)&&setDefense(id)*1.1<P);
   if(!c.length){mHome(f,'He can find nothing more worth raiding within reach.');return;}const id=c[0].id;m.tried.push(id);mSail(f,id);return;}
@@ -1622,6 +1624,7 @@ function missionTick(f){const m=f.mission;if(!m||f.state==='battle'||battleOn||m
   const mk=MARKETS.filter(id=>id!==f.at&&S.sets[id].own!=='player'&&Math.hypot(SG[id].dock.x-f.x,SG[id].dock.y-f.y)<700);if(!mk.length){mHome(f,'The sea roads are empty; he turns for home.');return;}mSail(f,pick(mk));return;}}
 // arrival at a place on campaign: act at once, no questions asked of you
 function missionArrive(f,id){const m=f.mission;const s=SET[id],st=S.sets[id];const lead=fleetLeader(f);sideDirty=true;
+ if(m.phase!=='home'&&m.kind==='trade'){if(tradeMktOk(f,id)){m.next=tradeAtMarket(f,id);m.wait=ri(1,2);}else m.wait=1;return;}
  if(m.phase==='home'||st.own==='player'){return;}
  if(m.kind==='pirate'){m.wait=ri(2,4);return;}
  if(m.kind==='tribute'){const ratio=demandRatio(f,id);const bigSeat=st.own!=='ind'&&FACS[st.own]&&FACS[st.own].seat===id;
@@ -1663,26 +1666,26 @@ function missionEncounter(f,a){const m=f.mission;const lead=fleetLeader(f);const
 function missionEnd(f){const m=f.mission;f.mission=null;if(!m)return;const lead=fleetLeader(f);const days=Math.round(S.t-m.start);const T=m.t;
  const goods=Object.keys(T.goods).filter(g=>T.goods[g]>0).map(g=>`${Math.round(T.goods[g])} ${GOODS[g].n.toLowerCase()}`);
  const haul=[T.silver?`${Math.round(T.silver)} silver`:'',T.captives?`${Math.round(T.captives)} captives`:'',T.food?`${Math.round(T.food)} food`:'',...goods].filter(Boolean);
- const deeds=[T.raids?`${T.won} of ${T.raids} raids won`:'',T.prizes?`${T.prizes} prize${T.prizes>1?'s':''} taken`:'',T.seaWins?`${T.seaWins} sea battle${T.seaWins>1?'s':''} won`:'',T.tribs?`${T.tribs} new tributar${T.tribs>1?'ies':'y'}`:'',T.scot?`${T.scot} paid him off`:''].filter(Boolean);
+ const deeds=[T.raids?`${T.won} of ${T.raids} raids won`:'',T.prizes?`${T.prizes} prize${T.prizes>1?'s':''} taken`:'',T.seaWins?`${T.seaWins} sea battle${T.seaWins>1?'s':''} won`:'',T.tribs?`${T.tribs} new tributar${T.tribs>1?'ies':'y'}`:'',T.scot?`${T.scot} paid him off`:'',T.trades?`${T.trades} deals struck at market for ${Math.round(T.profit||0)} silver profit`:''].filter(Boolean);
  if(lead){lead.loy=clamp(lead.loy+(haul.length?3:-2),0,100);}
  const who=lead?captName(lead):f.name;
- queueEvent(()=>showEvent(`${who} is home`,`After ${days} days on ${MISSIONS[m.kind].n.toLowerCase()} orders, ${f.name} is drawn up on the beach. ${deeds.length?deeds.join(', ')+'.':'It was a lean voyage.'} Brought home: ${haul.length?haul.join(', '):'nothing of worth'}. ${T.dead?T.dead+' men did not come back.':'Every man came back.'}${T.captFell?' '+T.captFell+' fell on the voyage.':''}`,[{t:'Hear the tale and feast them'}],`<h3>The voyage</h3><ul class="small">${m.notes.map(n=>`<li>${esc(n)}</li>`).join('')||'<li>Nothing worth the telling.</li>'}</ul>`,{pic:m.kind==='pirate'?'sea':'raid'}));}
+ queueEvent(()=>showEvent(`${who} is home`,`After ${days} days on ${MISSIONS[m.kind].n.toLowerCase()} orders, ${f.name} is drawn up on the beach. ${deeds.length?deeds.join(', ')+'.':'It was a lean voyage.'} Brought home: ${haul.length?haul.join(', '):'nothing of worth'}. ${T.dead?T.dead+' men did not come back.':'Every man came back.'}${T.captFell?' '+T.captFell+' fell on the voyage.':''}`,[{t:'Hear the tale and feast them'}],`<h3>The voyage</h3><ul class="small">${m.notes.map(n=>`<li>${esc(n)}</li>`).join('')||'<li>Nothing worth the telling.</li>'}</ul>`,{pic:m.kind==='pirate'||m.kind==='trade'?'sea':'raid'}));}
 function missionDaily(){for(const f of S.fleets.slice())if(f.mission)missionTick(f);}
 // a player order to an expedition fleet calls the expedition off
 function missionCancelByHand(f){if(f&&f.mission){f.mission=null;toast(`${f.name} breaks off its expedition and takes your orders.`);}}
 function missionLine(f){const m=f.mission;if(!m)return'';const left=Math.max(0,Math.round(m.until-S.t));const T=m.t;
- return`<div class="small" style="margin:4px 0;color:#e0c060"><b>Expedition: ${MISSIONS[m.kind].n}</b> · ${m.phase==='home'?'homeward bound':left+' days left'} · so far ${Math.round(T.silver)} silver${T.captives?', '+Math.round(T.captives)+' captives':''}${T.tribs?', '+T.tribs+' tributaries':''}${T.dead?', '+T.dead+' dead':''}</div>`;}
+ return`<div class="small" style="margin:4px 0;color:#e0c060"><b>Expedition: ${MISSIONS[m.kind].n}</b> · ${m.phase==='home'?'homeward bound':left+' days left'} · so far ${m.kind==='trade'?'profit '+Math.round(T.profit||0):Math.round(T.silver)} silver${T.captives?', '+Math.round(T.captives)+' captives':''}${T.tribs?', '+T.tribs+' tributaries':''}${T.dead?', '+T.dead+' dead':''}</div>`;}
 ACT.mrecall=a=>{const f=fleetById(+a);if(!f||!f.mission)return;mHome(f,'You send word: come home.');toast(`${f.name} is called home.`);sideDirty=true;};
 ACT.femission=a=>{FE.mission=a==='none'?null:a;$('mbox').innerHTML=feHTML();};
 function feMissionHTML(){if(typeof FE.lead!=='number')return'';const ok=missionDays()>=20;
  return`<h3>Captain's orders</h3><p class="small">Send him out on his own for the rest of the sailing season (${ok?missionDays()+' days':'not now: the season is over'}). He picks his own targets, fights his own fights and brings the spoils home. His traits shape it: bold captains attack stronger foes, cautious ones turn back sooner, cruel or greedy ones burn what they raid, shrewd ones squeeze more silver.</p>
- <div class="row"><button class="${!FE.mission?'gold':'alt'}" data-act="femission" data-arg="none">No orders (you steer)</button>${Object.keys(MISSIONS).map(k=>`<button class="${FE.mission===k?'gold':'alt'}" data-act="femission" data-arg="${k}" ${ok?'':'disabled'}>${MISSIONS[k].n}<small>${MISSIONS[k].d}</small></button>`).join('')}</div>`;}
+ <div class="row"><button class="${!FE.mission?'gold':'alt'}" data-act="femission" data-arg="none">No orders (you steer)</button>${Object.keys(MISSIONS).map(k=>`<button class="${FE.mission===k?'gold':'alt'}" data-act="femission" data-arg="${k}" ${ok?'':'disabled'}><b>${MISSIONS[k].n}</b><br><small>${MISSIONS[k].d}</small></button>`).join('')}</div>`;}
 
 function sanMission(m){if(!m||typeof m!=='object'||!MISSIONS[m.kind])return null;const N=(v,lo,hi,d)=>{v=+v;return isFinite(v)?Math.min(hi,Math.max(lo,v)):d;};const t=m.t||{};
  const goods={};if(t.goods&&typeof t.goods==='object')for(const g in t.goods)if(GOODS[g])goods[g]=N(t.goods[g],0,1e5,0);
  return{kind:m.kind,start:N(m.start,-1e6,1e7,0),until:N(m.until,-1e6,1e7,0),men0:N(m.men0,0,1e4,0),phase:m.phase==='home'?'home':'out',wait:N(m.wait,0,10,0),chaseT:0,
-  tried:Array.isArray(m.tried)?m.tried.filter(id=>typeof id==='string'&&SET[id]).slice(0,60):[],
-  t:{silver:N(t.silver,0,1e7,0),captives:N(t.captives,0,1e5,0),goods,food:N(t.food,0,1e7,0),prizes:N(t.prizes,0,999,0),raids:N(t.raids,0,999,0),won:N(t.won,0,999,0),tribs:N(t.tribs,0,999,0),scot:N(t.scot,0,999,0),dead:N(t.dead,0,1e5,0),seaWins:N(t.seaWins,0,999,0),captFell:typeof t.captFell==='string'?t.captFell.slice(0,60):undefined},
+  next:typeof m.next==='string'&&SET[m.next]?m.next:null,tried:Array.isArray(m.tried)?m.tried.filter(id=>typeof id==='string'&&SET[id]).slice(0,60):[],
+  t:{silver:N(t.silver,0,1e7,0),captives:N(t.captives,0,1e5,0),goods,food:N(t.food,0,1e7,0),prizes:N(t.prizes,0,999,0),raids:N(t.raids,0,999,0),won:N(t.won,0,999,0),tribs:N(t.tribs,0,999,0),profit:N(t.profit,-1e6,1e7,0),trades:N(t.trades,0,9999,0),scot:N(t.scot,0,999,0),dead:N(t.dead,0,1e5,0),seaWins:N(t.seaWins,0,999,0),captFell:typeof t.captFell==='string'?t.captFell.slice(0,60):undefined},
   notes:Array.isArray(m.notes)?m.notes.filter(x=>typeof x==='string').slice(-14).map(x=>x.slice(0,240)):[]};}
 
 /* ================= SIEGES, EARNED NAMES, FAITH, BLOOD FEUDS ================= */
@@ -1921,7 +1924,7 @@ function regionalLost(id){const st=S.sets[id];const lost=S.ships.filter(s=>s.loc
 function disbandAt(f){const at=f.at;unloadHome(f,at===S.home?undefined:at);for(const k of['hird','bow','berserk','bondi']){poolAdd(at,k,f.men[k]||0);f.men[k]=0;}for(const sh of fleetShips(f))sh.loc=locKey(at);S.fleets=S.fleets.filter(x=>x!==f);if(SEL&&SEL.t==='fleet'&&SEL.id===f.id)SEL={t:'set',id:at};
  log(`${f.name} is drawn up at ${SET[at].name}; the men go to ${at===S.home?'their homes':'the garrison'}.`);sideDirty=true;}
 // the Pechenegs: once you need them, your scouts find their camps
-function pechDaily(){if(SAGA_N!==2)return;if(year()>=895)for(const s of SETS){const st=S.sets[s.id];if(s.kind==='camp'&&st.own==='mag'){st.own='pech';st.orig='pech';}}
+function pechDaily(){if(SAGA_N!==2)return;pechEarly();if(year()>=895)for(const s of SETS){const st=S.sets[s.id];if(s.kind==='camp'&&st.own==='mag'){st.own='pech';st.orig='pech';}}
  if(S.chapter>=5&&!S.flags.pechShown){S.flags.pechShown=1;for(const s of SETS)if(S.sets[s.id].own==='pech')S.sets[s.id].known=true;log('Your scouts have found the Pecheneg camps. The nearest is beside the Dnieper, below the rapids.','hist');sideDirty=true;}}
 // selling your own produce to the traders who call at your beach
 function homeHave(k){return k==='grain'?Math.floor(Math.max(0,S.res.food-300)/GOODS.grain.food):k==='iron'?Math.floor(S.res.iron):k==='timber'?Math.floor(Math.max(0,S.res.timber)/5):Math.floor(S.store[k]||0);}
@@ -1930,6 +1933,39 @@ ACT.homesellk=a=>{const[k,n0]=a.split(':');if(!GOODS[k])return;const n=Math.min(
  for(let i=0;i<n;i++){got+=homeSellPrice(k);S.mk[HOME_MKT]=S.mk[HOME_MKT]||{};S.mk[HOME_MKT][k]=Math.max(-.8,(S.mk[HOME_MKT][k]||0)-.004);}
  if(k==='grain')S.res.food-=n*GOODS.grain.food;else if(k==='iron')S.res.iron-=n;else if(k==='timber')S.res.timber-=n*5;else S.store[k]-=n;S.res.silver+=got;toast(`Sold ${n} ${GOODS[k].n.toLowerCase()} for ${Math.round(got)} silver.`);rerenderHall();};
 function homeTradeHTML(){return`<h3>Your trading place</h3><p class="small">Merchants who stop at your beach sell a few staples and buy your surplus, though for less than a far market pays. 300 food always stays in the storehouse. Grain and timber are counted in loads (20 food, 5 timber).</p><table class="t"><tr><th>Goods</th><th>Buy at</th><th>Sell at</th><th>You have</th><th></th></tr>${['grain','timber','iron','salt','soap','fur'].map(k=>{const h=homeHave(k);return`<tr><td>${GOODS[k].n}</td><td>${homePrice(k).toFixed(1)}</td><td>${homeSellPrice(k).toFixed(1)}</td><td>${h}</td><td><button class="sm" data-act="homebuy" data-arg="${k}:10" ${S.res.silver<homePrice(k)*10?'disabled':''}>Buy 10</button> <button class="sm alt" data-act="homesellk" data-arg="${k}:10" ${h<1?'disabled':''}>Sell 10</button> <button class="sm alt" data-act="homesellk" data-arg="${k}:50" ${h<1?'disabled':''}>Sell 50</button></td></tr>`;}).join('')}</table>`;}
+
+/* ================= TRADE VOYAGES & THE PECHENEGS' EARLY COMING ================= */
+// A captain on trade orders takes silver from the treasury, sails from market to market buying
+// what is cheap and carrying it to where it is dear, and brings the silver home at season's end.
+function tradeCapital(){return Math.max(0,Math.min(Math.floor(S.res.silver),300));}
+function tradeMktOk(f,id){if(!SET[id]||SET[id].kind!=='market'&&!own(MKT,id))return false;if(SAGA_N===2&&id==='constantinople'&&!S.flags.treaty1)return false;if(SET[id].fac==='cas'&&!S.flags.khPass)return false;return relOf(id)>-50;}
+function tradeMarkets(f){const out=[];for(const id of new Set([...MARKETS,...Object.keys(MKT)])){if(!SET[id]||id===f.at||!tradeMktOk(f,id))continue;const d=Math.hypot(SG[id].dock.x-f.x,SG[id].dock.y-f.y);if(d<1300)out.push(id);}return out;}
+function tradeSellP(f,id,g){return mprice(id,g)*.82*(hasP(leadOf(f),'shrewd')?1.1:1)*faithSellMult(id);}
+// sell, then buy the goods with the best margin, and return where to take them
+function tradeAtMarket(f,id){const m=f.mission;const T=m.t;let sold=0,bought=0;const late=m.until-S.t<25;S.mk[id]=S.mk[id]||{};
+ for(const g of Object.keys(f.cargo)){const n=f.cargo[g]||0;if(!n)continue;const basis=(f.basis&&f.basis[g])||GOODS[g].b;let k=0;
+  while(k<n&&tradeSellP(f,id,g)>=basis*(late?.85:1.08)){const p=tradeSellP(f,id,g);f.silver+=p;T.profit=(T.profit||0)+p-basis;sold+=p;f.cargo[g]--;k++;S.mk[id][g]=Math.max(-.8,(S.mk[id][g]||0)-.012);}
+  if(k){T.trades=(T.trades||0)+1;deed(leadOf(f),'trade');}if(!f.cargo[g])delete f.cargo[g];}
+ const dests=tradeMarkets(f);let best=null;
+ for(const g of Object.keys(GOODS)){if(!sellsHere(id,g))continue;const buy=mprice(id,g);for(const d of dests){const mg=(tradeSellP(f,d,g)-buy)/buy;if(mg>.15&&(!best||mg>best.mg))best={g,d,mg};}}
+ if(late){T.silver=Math.round(f.silver);T.goods=Object.assign({},f.cargo);if(sold)mNote(f,`At ${SET[id].name} he sells off his cargo for ${Math.round(sold)} silver before the season ends.`);mHome(f,'The season is nearly over; he turns for home.');return null;}
+ if(best){const g=best.g;let n=0;while(cargoUsed(f)<fleetCargoCap(f)){const p=mprice(id,g);if(f.silver<p||(tradeSellP(f,best.d,g)-p)/p<.1)break;f.silver-=p;f.cargo[g]=(f.cargo[g]||0)+1;f.basis=f.basis||{};f.basis[g]=((f.basis[g]||0)*(f.cargo[g]-1)+p)/f.cargo[g];S.mk[id][g]=Math.min(1.5,(S.mk[id][g]||0)+.012);n++;bought+=p;}
+  if(n){T.trades=(T.trades||0)+1;mNote(f,`At ${SET[id].name}${sold?` he sells for ${Math.round(sold)} silver and`:''} buys ${n} ${GOODS[g].n.toLowerCase()} to carry to ${SET[best.d].name}.`);}}
+ if(sold&&!bought)mNote(f,`At ${SET[id].name} he sells for ${Math.round(sold)} silver.`);
+ T.silver=Math.round(f.silver);T.goods=Object.assign({},f.cargo);
+ // where next: where the hold sells best, else a market not seen lately
+ const held=Object.keys(f.cargo).filter(g=>f.cargo[g]>0);
+ if(held.length){let bd=null,bv=0;for(const d of dests){const v=held.reduce((a,g)=>a+tradeSellP(f,d,g)*f.cargo[g],0);if(v>bv){bv=v;bd=d;}}if(bd)return bd;}
+ const fresh=dests.filter(d=>!m.tried.slice(-4).includes(d));return fresh.length?pick(fresh):(dests.length?pick(dests):null);}
+function tradeTick(f){const m=f.mission;if(m.next){const id=m.next;m.next=null;m.tried.push(id);if(m.tried.length>20)m.tried.shift();if(mSail(f,id))return;}
+ const dests=tradeMarkets(f);if(!dests.length){mHome(f,'No market within reach will trade with him; he turns for home.');return;}
+ // first leg from home: the nearest market
+ dests.sort((a,b)=>Math.hypot(SG[a].dock.x-f.x,SG[a].dock.y-f.y)-Math.hypot(SG[b].dock.x-f.x,SG[b].dock.y-f.y));const id=dests.find(d=>!m.tried.slice(-3).includes(d))||dests[0];m.tried.push(id);if(!mSail(f,id))m.wait=2;}
+/* ---- the Pechenegs come early once you need them ---- */
+function pechEarly(){if(SAGA_N!==2||S.flags.pechEarly||S.flags.pechHired||S.chapter<5||year()>=895)return;S.flags.pechEarly=1;const lost=[];
+ for(const s of SETS){const st=S.sets[s.id];if(s.kind!=='camp')continue;const was=st.own;if(was==='mag'||(was==='player'&&['mag','pech'].includes(s.fac))||s.id==='pech3'){if(was==='player')lost.push(s.name);st.own='pech';st.orig='pech';st.trib=false;st.gar=0;st.known=true;st.men=Math.max(st.men,baseMen(s));}}
+ for(const s of SETS)if(S.sets[s.id].own==='pech')S.sets[s.id].known=true;S.flags.pechShown=1;if(S.facs.pech)S.facs.pech.rel=Math.max(S.facs.pech.rel,-30);sideDirty=true;
+ queueEvent(()=>showEvent('The Pechenegs ride west','Pressed by the Khazars and the Oghuz, a new people has crossed the Volga: the Pechenegs, hard-riding herdsmen in felt and furs. They have fallen on the Magyar camps and taken their grazing. The nearest of their camps lies beside the Dnieper, below the rapids. They hate no one yet; with silver and hostages they might ride with you.'+(lost.length?` ${lost.join(' and ')} no longer pay${lost.length>1?'':'s'} you tribute: the Pechenegs hold ${lost.length>1?'them':'it'} now.`:''),[{t:'Seek them out'}]));}
 
 /* ================= TOWN PICTURES ================= */
 // A small painted scene for each place, drawn from what we know about it:
