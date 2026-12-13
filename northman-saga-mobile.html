@@ -3626,7 +3626,7 @@ ACT.import=()=>{const inp=document.createElement('input');inp.type='file';inp.ac
 ACT.totitle=()=>{autosave();closeModal();openTitle();};
 
 /* ================= TITLE ================= */
-let titleOpen=true,TS_HOME='borre',TS_SEX='m';
+let titleOpen=true,TS_HOME='borre',TS_SEX='m',TS_SETUP1=false;
 function openTitle(){titleOpen=true;$('title').classList.remove('hidden');renderTitle();if(S)setPaused(true);}
 function closeTitle(){titleOpen=false;$('title').classList.add('hidden');}
 function readOtherAuto(n){try{const s=localStorage.getItem('northman-saga'+(n||2)+':auto');if(!s||s.length>2e6)return null;const o=JSON.parse(s);return o&&typeof o==='object'?o:null;}catch(e){return null;}}
@@ -3635,13 +3635,15 @@ function renderTitle(){if(SAGA_N===2)return renderTitle2();if(SAGA_N===3)return 
  $('tinner').innerHTML=`<a class="homeBtn titleHome" href="index.html">⌂ Home</a><div class="rune">ᚾᛟᚱᚦᛘᛅᚾ · ᛋᛅᚴᛅ</div><h1>Northman Saga</h1><div class="sub">Three hundred years of the Northmen, from the fjords to Miklagarðr</div>
  ${!TERR?'<p style="text-align:center">Drawing the map of the North…</p>':''}
  ${auto?`<div style="text-align:center;margin:10px"><button class="big gold" data-act="${other?'tcontinue2':'tcontinue'}" ${other?`data-arg="${other}"`:''}>Continue: ${esc(str(auto.label,120,''))}</button> <button class="big alt" data-act="tload">Saved games</button></div>`:''}
- <h3 style="font-family:Cinzel;color:#d4a73a">The Sagas</h3><div class="sagas">${SAGAS.map((s,i)=>{const un=i===1?s2:i===2?s3:false,open=s.on||un,R=['I','II','III'][i];return`<div class="saga ${open?'':'locked'}" ${un?`data-act="gosaga" data-arg="${i+1}" style="cursor:pointer;border-color:#d4a73a"`:''}><h3>${esc(s.n)}</h3><div class="yrs">${s.y}</div><div class="small">${esc(s.d)}</div>${i===1||i===2?(un?`<div class="small" style="color:#d4a73a;margin-top:4px"><b>Unlocked. Click to begin Saga ${R}.</b></div>`:`<div class="small" style="margin-top:4px"><i>Complete Saga ${i===1?'I':'II'} to unlock.</i></div>`):''}</div>`;}).join('')}</div>
- <h3 style="font-family:Cinzel;color:#d4a73a">Begin Saga I: The Northlands, spring 793</h3><p class="small" style="color:#c9b993">Choose where your kin hold their hall.</p>
+ ${TS_SETUP1?'':`<h3 style="font-family:Cinzel;color:#d4a73a">The Sagas</h3><div class="sagas">${SAGAS.map((s,i)=>{const un=i===1?s2:i===2?s3:false,open=s.on||un,R=['I','II','III'][i];return`<div class="saga ${open?'':'locked'}" ${i===0?'data-act="tsetup1" data-arg="1" style="cursor:pointer;border-color:#d4a73a"':un?`data-act="gosaga" data-arg="${i+1}" style="cursor:pointer;border-color:#d4a73a"`:''}><h3>${esc(s.n)}</h3><div class="yrs">${s.y}</div><div class="small">${esc(s.d)}</div>${i===0?'<div class="small" style="color:#d4a73a;margin-top:4px"><b>Click to begin Saga I.</b></div>':''}${i===1||i===2?(un?`<div class="small" style="color:#d4a73a;margin-top:4px"><b>Unlocked. Click to begin Saga ${R}.</b></div>`:`<div class="small" style="margin-top:4px"><i>Complete Saga ${i===1?'I':'II'} to unlock.</i></div>`):''}</div>`;}).join('')}</div>`}
+ ${TS_SETUP1?`<h3 style="font-family:Cinzel;color:#d4a73a">Begin Saga I: The Northlands, spring 793</h3><p class="small" style="color:#c9b993">Choose where your kin hold their hall.</p>
  <div class="homes">${Object.keys(HOMES).map(k=>`<div class="home ${TS_HOME===k?'on':''}" data-act="thome" data-arg="${k}"><h4>${esc(HOMES[k].t)}</h4><div class="small">${esc(HOMES[k].d)}</div><div class="small" style="margin-top:4px"><b>${esc(HOMES[k].perk)}</b></div></div>`).join('')}</div>
  <div class="row" style="margin:14px 0;justify-content:center"><label>Name: <input type="text" id="tname" maxlength="24" value="${esc(TS_SEX==='m'?'Ketil':'Ragnhild')}"></label>
  <button class="${TS_SEX==='m'?'gold':'alt'}" data-act="tsex" data-arg="m">A lord</button><button class="${TS_SEX==='f'?'gold':'alt'}" data-act="tsex" data-arg="f">A lady</button>
  <button class="big gold" data-act="tstart" ${TERR?'':'disabled'}>Begin the saga</button></div>
+ <div style="text-align:center"><button class="alt" data-act="tsetup1" data-arg="0">◂ Back to the sagas</button></div>`:''}
  <p class="small" style="color:#9d8e70;text-align:center">Map and history are drawn from archaeology and the written sources of the age (Frankish annals, Rimbert, the Russian Primary Chronicle) and, where marked, later saga tradition.</p>`;}
+ACT.tsetup1=a=>{TS_SETUP1=a==='1';renderTitle();const t=$('title');if(t)t.scrollTop=0;};
 ACT.thome=k=>{TS_HOME=k;const nm=$('tname')&&$('tname').value;renderTitle();if(nm)$('tname').value=nm;};
 ACT.tsex=k=>{TS_SEX=k;renderTitle();};
 ACT.tstart=()=>{const nm=($('tname').value||'').trim().slice(0,24)||(TS_SEX==='m'?'Ketil':'Ragnhild');newGame({home:TS_HOME,name:nm,sex:TS_SEX});lastDay=Math.floor(S.t);closeTitle();setPaused(true);updateSpeedBtns();
