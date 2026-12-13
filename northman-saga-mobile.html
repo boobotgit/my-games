@@ -134,7 +134,7 @@ table.t td{border-bottom:1px solid #d8c69c;padding:3px 5px;vertical-align:middle
 .saga h3{font-family:Cinzel;margin:0;color:var(--red);font-size:16px}
 .saga .yrs{font-size:13px;color:var(--ink2)}
 .saga.locked{opacity:.62;filter:saturate(.5)}
-.saga.locked::after{content:'Coming in a later build';position:absolute;right:8px;top:8px;font-size:11px;background:#5b3a22;color:#fbefd5;padding:1px 6px;border-radius:8px}
+.saga.locked.soon::after{content:'Coming in a later build'}.saga.locked::after{content:'Locked';position:absolute;right:8px;top:8px;font-size:11px;background:#5b3a22;color:#fbefd5;padding:1px 6px;border-radius:8px}
 .homes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .home{background:#f1e6ca;color:var(--ink);border:2px solid #b39a68;border-radius:8px;padding:10px;cursor:pointer}
 .home.on{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}
@@ -2249,6 +2249,8 @@ const S3_ENG=['nhu','mer','eang','wes'],S3_IRISH=['uin','lein','mun'];
 function brokenFac(fac){return SAGA_N===3&&typeof S!=='undefined'&&!!S&&!!S.flags&&!!S.flags['broken_'+fac];}
 function start3(o){const D=S3D.START;S.pop=D.pop;S.hird=D.hird;S.bow=D.bow;Object.assign(S.res,{food:D.food,silver:D.silver,timber:D.timber,iron:D.iron});
  for(const x of D.extraShips)S.ships.push({id:S.nextId++,type:x.type,name:x.name,hp:100,loc:'home'});
+ const L=o.legacy;if(L){S.kin=L.kin;S.generation=1;S.flags.legacy=1;S.renown+=15;S.res.silver+=Math.min(150,40+Math.round(L.silver*.05));
+  log(`${rulerName(S.ruler)}, younger ${S.ruler.sex==='f'?'sister':'brother'} of ${legFounder(L)}, takes a hall at ${SET[S.home].name}. The name of ${L.kin} sails west.`,'hist');}
  const F=S.facs;if(S.home==='limfjord'){F.dan.rel=30;F.here.rel=40;F.nor.rel=-10;}else{F.dan.rel=0;F.here.rel=5;F.nor.rel=10;}}
 function s3Daily(){if(SAGA_N!==3)return;s3Flags();
  for(const fac of S3_KINGS){if(S.flags['broken_'+fac])continue;const seat=FACS[fac]&&FACS[fac].seat;if(!seat||!S.sets[seat])continue;const own=S.sets[seat].own;
@@ -3385,15 +3387,19 @@ const S3_HIST=[
  {y:878,d:130,id:'edington878',major:1,title:'Edington',text:'Alfred came out of the marshes and gathered the men of Somerset, Wiltshire and Hampshire at Egbert\'s Stone. At Edington he beat Guthrum\'s army and besieged it until it surrendered. Guthrum has been baptised with Alfred as his godfather.',cond:()=>!S.flags.wedmore,fn:()=>armyLoses(['chippenham','reading','wareham','exeter'],'wes')},
 ];
 const S3_TITLE='Saga III: The Great Heathen Army';
-function s3Intro(nm){const h=S3D.HOMES[S.home];return`Spring, ${START_YEAR}. ${nm} holds the hall at ${SET[S.home].name}: seventy folk, a hird of eighteen, two longships and ambition. Every summer more ships go west over the sea. ${CHAPTERS[0].intro}`;}
+// Saga III runs alongside Saga I: you are the younger brother or sister of the Saga I founder, gone west
+const legFounder=L=>{const k=String(L.kin||'').replace(/s kin$/,'').trim();return k||L.ruler.name;};
+const sibWord=()=>S.ruler.sex==='f'?'sister':'brother';
+function s3Intro(nm){const h=S3D.HOMES[S.home];return`Spring, ${START_YEAR}. ${nm} holds the hall at ${SET[S.home].name}: seventy folk, a hird of eighteen, two longships and ambition.${S.flags.legacy&&readLegacy()?` ${nm}'s elder sibling ${legFounder(readLegacy())} keeps the family seat at ${readLegacy().home||'home'}. There was never land enough for two, so ${nm} sailed off to win a hall of ${S.ruler.sex==='f'?'her':'his'} own.`:''} Every summer more ships go west over the sea. ${CHAPTERS[0].intro}`;}
 function saga3Unlocked(){try{if(localStorage.getItem('northman-saga:unlock3')==='1')return true;for(const k of['auto','1','2','3']){const s=localStorage.getItem('northman-saga2:'+k);if(!s||s.length>2e6)continue;const o=JSON.parse(s);if(o&&(o.sagaDone||+o.chapter>=5)){localStorage.setItem('northman-saga:unlock3','1');return true;}}}catch(e){}return false;}
 let TS_HOME3='hordar';
-function renderTitle3(){const auto=readSlot('auto');if(location.hash==='#continue'&&TERR){history.replaceState(null,'',location.pathname+location.search);if(auto){setTimeout(()=>ACT.tcontinue(),0);}}
+function renderTitle3(){const auto=readSlot('auto');const L=readLegacy();if(location.hash==='#continue'&&TERR){history.replaceState(null,'',location.pathname+location.search);if(auto){setTimeout(()=>ACT.tcontinue(),0);}}
  $('tinner').innerHTML=`<a class="homeBtn titleHome" href="index.html">⌂ Home</a><div class="rune">ᚾᛟᚱᚦᛘᛅᚾ · ᛋᛅᚴᛅ</div><h1>Northman Saga</h1><div class="sub">${esc(S3_TITLE)}, 793–878</div>
  ${!TERR?'<p style="text-align:center">Drawing the western sea…</p>':''}
  ${auto?`<div style="text-align:center;margin:10px"><button class="big gold" data-act="tcontinue">Continue: ${esc(str(auto.label,120,''))}</button> <button class="big alt" data-act="tload">Saved games</button></div>`:''}
  <h3 style="font-family:Cinzel;color:#d4a73a">Begin Saga III: spring 793</h3>
  <div class="card" style="max-width:760px;margin:0 auto 10px"><p class="small">${esc(SAGAS[2].d)}</p></div>
+ ${L?`<div class="card" style="max-width:760px;margin:0 auto 10px"><div class="row"><button class="${TS_LEG?'gold':'alt'}" data-act="tleg3" data-arg="1">Continue the line of ${esc(L.kin)}</button><button class="${TS_LEG?'alt':'gold'}" data-act="tleg3" data-arg="0">Begin a new line</button></div><p class="small">${TS_LEG?`You play the younger ${TS_SEX==='f'?'sister':'brother'} of ${esc(legFounder(L))}, the founder of your Saga I line. While ${esc(legFounder(L))} holds the family seat, you go west over the sea with the family's blessing and a share of its silver.`:'A new family, with nothing but its own name.'}</p></div>`:''}
  <p class="small" style="color:#c9b993;text-align:center">Choose where your kin hold their hall.</p>
  <div class="homes">${Object.keys(HOMES).map(k=>`<div class="home ${TS_HOME3===k?'on':''}" data-act="thome3" data-arg="${k}"><h4>${esc(HOMES[k].t)}</h4><div class="small">${esc(HOMES[k].d)}</div><div class="small" style="margin-top:4px"><b>${esc(HOMES[k].perk)}</b></div></div>`).join('')}</div>
  <div class="row" style="margin:14px 0;justify-content:center"><label>Name: <input type="text" id="tname" maxlength="24" value="${esc(TS_SEX==='m'?'Hastein':'Aud')}"></label>
@@ -3401,8 +3407,9 @@ function renderTitle3(){const auto=readSlot('auto');if(location.hash==='#continu
  <button class="big gold" data-act="tstart3" ${TERR?'':'disabled'}>Begin the saga</button></div>
  <div style="text-align:center"><button class="alt" data-act="gosaga" data-arg="1">◂ Back to Saga I</button></div>
  <p class="small" style="color:#9d8e70;text-align:center">Places, peoples and dates follow archaeology and the written sources of the age: the Anglo-Saxon Chronicle, the Annals of Ulster, the Frankish annals of St-Bertin, and Asser's Life of King Alfred.</p>`;}
+ACT.tleg3=a=>{TS_LEG=a==='1';const nm=$('tname')&&$('tname').value;renderTitle3();if(nm)$('tname').value=nm;};
 ACT.thome3=k=>{if(!S3D.HOMES[k])return;TS_HOME3=k;const nm=$('tname')&&$('tname').value;renderTitle3();if(nm)$('tname').value=nm;};
-ACT.tstart3=()=>{const nm=($('tname').value||'').trim().slice(0,24)||(TS_SEX==='m'?'Hastein':'Aud');newGame({home:TS_HOME3,name:nm,sex:TS_SEX});lastDay=Math.floor(S.t);closeTitle();setPaused(true);updateSpeedBtns();
+ACT.tstart3=()=>{const nm=($('tname').value||'').trim().slice(0,24)||(TS_SEX==='m'?'Hastein':'Aud');newGame({home:TS_HOME3,name:nm,sex:TS_SEX,legacy:TS_LEG?readLegacy():null});lastDay=Math.floor(S.t);closeTitle();setPaused(true);updateSpeedBtns();
  queueEvent(()=>showEvent(S3_TITLE,s3Intro(nm),[{t:'Begin',sub:'Tip: monasteries are rich and badly defended. Kingdoms can be made to pay a Danegeld. Rivers lead deep inland, but ships row slowly on them.'}]));};
 
 /* ================= EVENTS ================= */
@@ -3642,7 +3649,7 @@ function renderTitle(){if(SAGA_N===2)return renderTitle2();if(SAGA_N===3)return 
  $('tinner').innerHTML=`<a class="homeBtn titleHome" href="index.html">⌂ Home</a><div class="rune">ᚾᛟᚱᚦᛘᛅᚾ · ᛋᛅᚴᛅ</div><h1>Northman Saga</h1><div class="sub">Three hundred years of the Northmen, from the fjords to Miklagarðr</div>
  ${!TERR?'<p style="text-align:center">Drawing the map of the North…</p>':''}
  ${auto?`<div style="text-align:center;margin:10px"><button class="big gold" data-act="${other?'tcontinue2':'tcontinue'}" ${other?`data-arg="${other}"`:''}>Continue: ${esc(str(auto.label,120,''))}</button> <button class="big alt" data-act="tload">Saved games</button></div>`:''}
- ${TS_SETUP1?'':`<h3 style="font-family:Cinzel;color:#d4a73a">The Sagas</h3><div class="sagas">${SAGAS.map((s,i)=>{const un=i===1?s2:i===2?s3:false,open=s.on||un,R=['I','II','III'][i];return`<div class="saga ${open?'':'locked'}" ${i===0?'data-act="tsetup1" data-arg="1" style="cursor:pointer;border-color:#d4a73a"':un?`data-act="gosaga" data-arg="${i+1}" style="cursor:pointer;border-color:#d4a73a"`:''}><h3>${esc(s.n)}</h3><div class="yrs">${s.y}</div><div class="small">${esc(s.d)}</div>${i===0?'<div class="small" style="color:#d4a73a;margin-top:4px"><b>Click to begin Saga I.</b></div>':''}${i===1||i===2?(un?`<div class="small" style="color:#d4a73a;margin-top:4px"><b>Unlocked. Click to begin Saga ${R}.</b></div>`:`<div class="small" style="margin-top:4px"><i>Complete Saga ${i===1?'I':'II'} to unlock.</i></div>`):''}</div>`;}).join('')}</div>`}
+ ${TS_SETUP1?'':`<h3 style="font-family:Cinzel;color:#d4a73a">The Sagas</h3><div class="sagas">${SAGAS.map((s,i)=>{const un=i===1?s2:i===2?s3:false,open=s.on||un,R=['I','II','III'][i];return`<div class="saga ${open?'':'locked'}${i>2?' soon':''}" ${i===0?'data-act="tsetup1" data-arg="1" style="cursor:pointer;border-color:#d4a73a"':un?`data-act="gosaga" data-arg="${i+1}" style="cursor:pointer;border-color:#d4a73a"`:''}><h3>${esc(s.n)}</h3><div class="yrs">${s.y}</div><div class="small">${esc(s.d)}</div>${i===0?'<div class="small" style="color:#d4a73a;margin-top:4px"><b>Click to begin Saga I.</b></div>':''}${i===1||i===2?(un?`<div class="small" style="color:#d4a73a;margin-top:4px"><b>Unlocked. Click to begin Saga ${R}.</b></div>`:`<div class="small" style="margin-top:4px"><i>Complete Saga ${i===1?'I':'II'} to unlock.</i></div>`):''}</div>`;}).join('')}</div>`}
  ${TS_SETUP1?`<h3 style="font-family:Cinzel;color:#d4a73a">Begin Saga I: The Northlands, spring 793</h3><p class="small" style="color:#c9b993">Choose where your kin hold their hall.</p>
  <div class="homes">${Object.keys(HOMES).map(k=>`<div class="home ${TS_HOME===k?'on':''}" data-act="thome" data-arg="${k}"><h4>${esc(HOMES[k].t)}</h4><div class="small">${esc(HOMES[k].d)}</div><div class="small" style="margin-top:4px"><b>${esc(HOMES[k].perk)}</b></div></div>`).join('')}</div>
  <div class="row" style="margin:14px 0;justify-content:center"><label>Name: <input type="text" id="tname" maxlength="24" value="${esc(TS_SEX==='m'?'Ketil':'Ragnhild')}"></label>
