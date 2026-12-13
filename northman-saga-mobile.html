@@ -3264,12 +3264,14 @@ setTimeout(()=>$('maphint').classList.add('gone'),15000);
  ['gesturestart','gesturechange','gestureend'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
  document.addEventListener('touchcancel',()=>{clearTimeout(holdT);mode=null;start=null;pinch=null;},{passive:true});
  const onMapEl=el=>el===cv||!!(el&&el.closest&&(el.closest('#mapwrap')||el.closest('#toasts')));
- function beginPinch(e){const a=pt(e.touches[0]),b=pt(e.touches[1]);pinch={prev:Math.max(24,Math.hypot(a.x-b.x,a.y-b.y)),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};mode='map';if(start)start.moved=true;clearTimeout(holdT);}
+ function beginPinch(e){const a=pt(e.touches[0]),b=pt(e.touches[1]);pinch={prev:Math.max(24,Math.hypot(a.x-b.x,a.y-b.y)),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};mode='map';if(start)start.moved=true;else{start={x:a.x,y:a.y,t:performance.now(),el:cv,moved:true,held:false};last=a;}clearTimeout(holdT);}
  document.addEventListener('touchstart',e=>{
   if(e.touches.length>=2&&battleOn&&(mode==='battle'||[...e.touches].some(t=>{const p=pt(t);return document.elementFromPoint(p.x,p.y)===bcv;}))){e.preventDefault();const a=pt(e.touches[0]),b=pt(e.touches[1]);mode='bpinch';start=null;pinch={prev:Math.max(24,Math.hypot(a.x-b.x,a.y-b.y)),cx:(a.x+b.x)/2,cy:(a.y+b.y)/2};return;}
   if(e.touches.length>=2){e.preventDefault();const onMap=mode==='map'||[...e.touches].some(t=>{const p=pt(t);return onMapEl(document.elementFromPoint(p.x,p.y));});if(onMap)beginPinch(e);else{mode='none';start=null;pinch=null;}return;}
   const p=pt(e.touches[0]),el=document.elementFromPoint(p.x,p.y);start={x:p.x,y:p.y,t:performance.now(),el,moved:false,held:false};last={x:p.x,y:p.y};pinch=null;
-  if(el===cv){mode='map';e.preventDefault();clearTimeout(holdT);holdT=setTimeout(()=>{if(start&&!start.moved&&mode==='map'&&S&&!modalOpen){start.held=true;fire(cv,'mousedown',start,2);fire(cv,'mouseup',start,2);}},550);return;}
+  // a finger that lands on a message, an offer card or a label over the map still pans and pinches the map; a quick tap presses what it landed on
+  const over=el&&el!==cv&&el.closest&&!modalOpen&&!el.closest('#mapcard')&&(el.closest('#toasts')||el.closest('#mapwrap'));if(over)start.ui=el.closest('button, a[href], [data-act], .toast');
+  if(el===cv||over){mode='map';e.preventDefault();clearTimeout(holdT);if(!start.ui)holdT=setTimeout(()=>{if(start&&!start.moved&&mode==='map'&&S&&!modalOpen){start.held=true;fire(cv,'mousedown',start,2);fire(cv,'mouseup',start,2);}},550);return;}
   if(el===bcv){mode='battle';e.preventDefault();return;}
   mode='ui';},{passive:false});
  document.addEventListener('touchmove',e=>{
@@ -3289,7 +3291,7 @@ setTimeout(()=>$('maphint').classList.add('gone'),15000);
   const quick=!start.moved&&performance.now()-start.t<650&&Math.hypot(p.x-start.x,p.y-start.y)<12;
   if(mode==='map'){e.preventDefault();clearTimeout(holdT);
    if(e.touches.length===1){pinch=null;last=pt(e.touches[0]);return;}
-   if(e.touches.length===0){if(quick&&!start.held&&S&&!modalOpen){fire(cv,'mousedown',p,0);fire(cv,'mouseup',p,0);}mode=null;start=null;pinch=null;}return;}
+   if(e.touches.length===0){if(quick&&!start.held&&start.ui){if(!start.ui.disabled)start.ui.click();}else if(quick&&!start.held&&S&&!modalOpen){fire(cv,'mousedown',p,0);fire(cv,'mouseup',p,0);}mode=null;start=null;pinch=null;}return;}
   if(mode==='bpinch'){e.preventDefault();if(e.touches.length===0){mode=null;start=null;pinch=null;}return;}
   if(mode==='battle'){e.preventDefault();if(e.touches.length===0){if(quick)fire(bcv,'mousedown',p,0);mode=null;start=null;}return;}
   if(mode==='ui'&&quick&&e.touches.length===0&&start.el&&start.el.closest){const el=start.el.closest('button, a[href], [data-act], .toast');
