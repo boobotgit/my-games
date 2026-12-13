@@ -1514,6 +1514,9 @@ const MISSIONS={
  tribute:{n:'Take tribute',d:'Sails to weaker places and demands they pay or swear tribute to you. Fights only to defend himself.'},
  trade:{n:'Trade',d:'Takes up to 300 silver from the treasury and sails from market to market, buying cheap and selling dear. Avoids fights.'}};
 const MISSION_DAYS=110;
+function mSpd(f){return Math.max(20,fleetSpeed(f)*(SAGA_N===2?.55:.8));}
+function mSeasonLeft(){const d=doy();return isSailSeason(d)?304-d:0;}
+function mDaysHome(f,x,y){const g=SG[S.home].dock;return Math.hypot((x==null?f.x:x)-g.x,(y==null?f.y:y)-g.y)*1.35/mSpd(f);}
 function missionDays(){const d=doy();return isSailSeason(d)?Math.min(MISSION_DAYS,304-d):0;}
 function newMission(kind){return{kind,start:S.t,until:S.t+missionDays(),men0:0,phase:'out',wait:0,chaseT:0,tried:[],t:{silver:0,captives:0,goods:{},food:0,prizes:0,raids:0,won:0,tribs:0,scot:0,dead:0,seaWins:0},notes:[]};}
 function mNote(f,txt){const m=f.mission;if(!m)return;m.notes.push(txt);if(m.notes.length>14)m.notes.shift();log(`${f.name}: ${txt}`);}
@@ -1527,6 +1530,7 @@ function demandRatio(f,id){return fleetPower(f)*(1+S.renown/700)*(f.chief?1.1:1)
 function missionTick(f){const m=f.mission;if(!m||f.state==='battle'||battleOn||modalOpen)return;
  const lead=fleetLeader(f);if(!lead){mHome(f,'With no captain aboard, the crew turns for home.');return;}
  if(m.phase==='home'){if((!f.path||!f.path.length)&&f.at!==S.home)mSail(f,S.home);return;}
+ if(mSeasonLeft()<mDaysHome(f)+9){mHome(f,'Winter is coming on; he turns for home while the seas are still open.');return;}
  if(f.chase){m.chaseT++;if(m.chaseT>8){f.chase=null;f.path=[];m.chaseT=0;}return;}
  if(f.path&&f.path.length)return;
  const men=fleetMen(f);const cautious=has(lead,'cautious');
@@ -1873,10 +1877,12 @@ function homeTradeHTML(){return`<h3>Your trading place</h3><p class="small">Merc
 // what is cheap and carrying it to where it is dear, and brings the silver home at season's end.
 function tradeCapital(){return Math.max(0,Math.min(Math.floor(S.res.silver),300));}
 function tradeMktOk(f,id){if(!SET[id]||SET[id].kind!=='market'&&!own(MKT,id))return false;if(SAGA_N===2&&id==='constantinople'&&!S.flags.treaty1)return false;if(SET[id].fac==='cas'&&!S.flags.khPass)return false;return relOf(id)>-50;}
-function tradeMarkets(f){const out=[];for(const id of new Set([...MARKETS,...Object.keys(MKT)])){if(!SET[id]||id===f.at||!tradeMktOk(f,id))continue;const d=Math.hypot(SG[id].dock.x-f.x,SG[id].dock.y-f.y);if(d<1300)out.push(id);}return out;}
+function tradeMarkets(f){const out=[];for(const id of new Set([...MARKETS,...Object.keys(MKT)])){if(!SET[id]||id===f.at||!tradeMktOk(f,id))continue;const d=Math.hypot(SG[id].dock.x-f.x,SG[id].dock.y-f.y);if(d>=1300)continue;
+  // only markets he can reach, trade at, and still get home from before winter
+  if(f.mission&&d*1.35/mSpd(f)+mDaysHome(f,SG[id].dock.x,SG[id].dock.y)+8>mSeasonLeft())continue;out.push(id);}return out;}
 function tradeSellP(f,id,g){return mprice(id,g)*.82*(hasP(leadOf(f),'shrewd')?1.1:1)*faithSellMult(id);}
 // sell, then buy the goods with the best margin, and return where to take them
-function tradeAtMarket(f,id){const m=f.mission;const T=m.t;let sold=0,bought=0;const late=m.until-S.t<25;S.mk[id]=S.mk[id]||{};
+function tradeAtMarket(f,id){const m=f.mission;const T=m.t;let sold=0,bought=0;const late=m.until-S.t<15||mSeasonLeft()<mDaysHome(f)+16;S.mk[id]=S.mk[id]||{};
  for(const g of Object.keys(f.cargo)){const n=f.cargo[g]||0;if(!n)continue;const basis=(f.basis&&f.basis[g])||GOODS[g].b;let k=0;
   while(k<n&&tradeSellP(f,id,g)>=basis*(late?.85:1.08)){const p=tradeSellP(f,id,g);f.silver+=p;T.profit=(T.profit||0)+p-basis;sold+=p;f.cargo[g]--;k++;S.mk[id][g]=Math.max(-.8,(S.mk[id][g]||0)-.012);}
   if(k){T.trades=(T.trades||0)+1;deed(leadOf(f),'trade');}if(!f.cargo[g])delete f.cargo[g];}
