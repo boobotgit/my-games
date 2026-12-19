@@ -560,7 +560,7 @@ const S3D={
 const SD=SAGA_N===2?S2D:SAGA_N===3?S3D:null;
 'use strict';
 /* ================= NORTHMAN SAGA — DATA ================= */
-const BUILD='2026-11-22a';
+const BUILD='2026-12-19a';
 const SAVE_VERSION=1;
 const LON0=SD?SD.LON0:3,LON1=SD?SD.LON1:34,LAT0=SD?SD.LAT0:53.4,LAT1=SD?SD.LAT1:65.6;
 const KX=111*Math.cos((SD?SD.KLAT:59.5)*Math.PI/180),KY=111;
@@ -763,7 +763,7 @@ const BLD={
  smith:{n:'Smithy',max:3,d:'Smelts bog iron and forges spearheads, axes and helmets.',eff:l=>l?`${[0,.12,.25,.4][l]} iron a day; hird fights ${[0,8,16,25][l]}% better`:'No smith yet',cost:[null,{timber:40,silver:30,days:20},{timber:80,silver:80,iron:20,days:30},{timber:120,silver:160,iron:40,days:45}]},
  yard:{n:'Boatyard',max:3,d:'Shipwrights and a slipway. Bigger yards build bigger ships.',eff:l=>l?['','Karvi and knarr','Snekkja too','Great skeið too'][l]:'None',cost:[null,{timber:40,silver:20,days:20},{timber:120,silver:60,iron:10,days:35},{timber:220,silver:150,iron:30,days:60,rank:2}]},
  hof:{n:'Hof',max:2,d:'A cult house for sacrifice and feasting. The gods\' favour lifts your warriors\' hearts.',eff:l=>l?`+${[0,10,25][l]} renown a year, +${[0,5,10][l]} battle morale${l>=2?', berserkers may join':''}`:'None',cost:[null,{timber:50,silver:40,days:20},{timber:100,silver:120,days:40}]},
- wall:{n:'Palisade',max:3,d:'An earth bank and timber stockade around the farms.',eff:l=>l?`Defenders fight ${[0,30,60,100][l]}% harder at home`:'Open ground',cost:[null,{timber:100,days:25},{timber:180,silver:40,days:35},{timber:260,silver:120,iron:20,days:50}]},
+ wall:{n:'Walls',max:4,d:'An earth bank and timber stockade around the farms; at the last, a wall of stone and turf.',eff:l=>l?`${l>=4?'Stone walls':'Palisade'}: defenders fight ${[0,30,60,100,150][l]}% harder at home`:'Open ground',cost:[null,{timber:100,days:25},{timber:180,silver:40,days:35},{timber:260,silver:120,iron:20,days:50},{timber:200,silver:320,iron:40,days:80,hall:3}]},
  market:{n:'Trading place',max:2,d:'A beach market where traders stop. Brings silver in the sailing season and lets you buy grain, iron and salt at home.',eff:l=>l?`+${[0,.3,.8][l]} silver a day in season`:'None',cost:[null,{timber:60,silver:60,days:25},{timber:140,silver:180,days:45,rank:1}]},
 };
 const BLD_ORDER=['hall','farm','fish','wood','smith','yard','hof','wall','market'];
@@ -1052,7 +1052,12 @@ function relOf(id){const st=S.sets[id];if(st.own==='player')return 100;if(st.own
 function changeRel(id,d){const st=S.sets[id];if(st.own==='ind')st.rel=clamp(st.rel+d,-100,100);else if(S.facs[st.own])S.facs[st.own].rel=clamp(S.facs[st.own].rel+d,-100,100);}
 function relWord(r){return r>=60?'Friends':r>=25?'Friendly':r>-15?'Wary':r>-50?'Hostile':'Blood-feud';}
 function facPower(f){let p=0;for(const s of SETS)if(S.sets[s.id].own===f)p+=S.sets[s.id].men;return p;}
-function homeDefense(){let d=S.hird+S.berserk*1.6+S.bow*.6+S.pop*.2*.6;for(const f of S.fleets)if(f.at===S.home)d+=fleetPower(f);return d*(1+[0,.3,.6,1][S.bld.wall]);}
+// Folk grow when the stores hold (more than 4 days of food for every mouth) and there is room in the
+// hall. Renown draws settlers; every town you truly hold (not tribute) sends young folk to your hall.
+const heldTowns=()=>SETS.filter(s=>s.id!==S.home&&S.sets[s.id].own==='player'&&!S.sets[s.id].trib).length;
+const popTownMult=()=>Math.min(5,1+.3*heldTowns());
+const popGrowth=()=>S.pop*.0009*(1+S.renown/900)*popTownMult();
+function homeDefense(){let d=S.hird+S.berserk*1.6+S.bow*.6+S.pop*.2*.6;for(const f of S.fleets)if(f.at===S.home)d+=fleetPower(f);return d*(1+[0,.3,.6,1,1.5][S.bld.wall]);}
 function setDefense(id){const st=S.sets[id],s=SET[id];if(id===S.home)return homeDefense();if(st.own==='player')return(garStrength(st)*(hasSpec(id,'fort')?2:1)+(st.trib?st.men*.8:baseMen(s)*.3))*(1+.3*wallOf(s))*holdDefMult(id)*(1+.45*(st.pal||0))*(isHall2(id)?1.4:1);return st.men*.68*(1+.3*wallOf(s));}
 
 /* ---- daily tick ---- */
@@ -1065,7 +1070,7 @@ function dayTick(){
  const up=totalMen('hird')*UPKEEP.hird+totalMen('bow')*UPKEEP.bow+totalMen('berserk')*UPKEEP.berserk+totalMen('cav')*UPKEEP.cav;S.res.silver-=up;
  if(S.res.silver<0){S.res.silver=0;S.loyalty-=.6;if(d%15===0)log('Your hird grumbles: there is no silver left for rings and gifts.','war');}
  if(S.res.food<0){S.res.food=0;const lost=rnd()<S.pop*.0025?1:0;S.pop=Math.max(5,S.pop-lost);S.loyalty-=.5;if(d%7===0){log('Hunger stalks your hall. Folk are leaving or dying.','war');toast('Your people are starving! Raid, trade or buy grain.');}}
- else if(S.res.food>mouths()*4&&S.pop<popCap())S.pop+=S.pop*.0009*(1+S.renown/900)+(rnd()<.05?1:0);
+ else if(S.res.food>mouths()*4&&S.pop<popCap())S.pop+=popGrowth()+(rnd()<.05*popTownMult()?1:0);
  if(S.pop>popCap())S.pop-=(S.pop-popCap())*.01;
  if(S.res.silver>0&&S.res.food>0)S.loyalty+=(58-S.loyalty)*.004;
  S.loyalty=clamp(S.loyalty,0,100);
@@ -1182,10 +1187,18 @@ function raidName(a){return a.fac==='sea'?`the sea-king ${a.leader}`:a.fac==='in
 function raidArrive(a){const id=a.target;const st=S.sets[id];if(st.own!=='player')return;
  if(id===S.home){setPaused(true);queueEvent(()=>evHomeRaided(a));return;}
  if(!a.besiege&&holdFortified(id)){raidSiegeStart(a);return;}
+ if(!st.trib&&(garStrength(st)>0||S.fleets.some(f=>f.at===id))){setPaused(true);queueEvent(()=>evHoldAssault(a));return;}holdResolve(a);}
+// the last assault on a town you hold: command the garrison on the field, or let it fight alone
+function evHoldAssault(a){const id=a.target,st=S.sets[id];if(st.own!=='player'){return;}const g=[[st.gar,'hirdmen'],[st.gber,'berserkers'],[st.gbow,'bowmen'],[st.gcav,'horsemen']].filter(x=>x[0]>0).map(x=>x[0]+' '+x[1]).join(', ')||'no warriors';
+ showEvent(`${SET[id].name} is attacked`,`${raidName(a)} come at ${SET[id].name} with about ${a.men} men. Your garrison: ${g}${S.fleets.some(f=>f.at===id)?', with the crews in the harbour':''}. Its strength is about ${Math.round(setDefense(id))}.`,[
+  {t:'Take command',sub:'Fight the battle yourself, with every warrior in the town.',cls:'red',fn:()=>startHomeDefense(a,false,id)},
+  {t:'Trust the garrison',sub:'Let them fight it out behind the walls.',fn:()=>holdResolve(a)}]);}
+function holdResolve(a){const id=a.target;const st=S.sets[id];if(st.own!=='player')return;
  const D=setDefense(id),A=a.men*(a.fac==='frank'?1.3:1);const pw=D/(D+A*(a.besiege?.8:1.05));
- if(rnd()<pw){st.gar=Math.max(0,st.gar-Math.round(st.gar*(.1+rnd()*.25)));log(`${raidName(a)} fell on ${SET[id].name}, but your people drove them back to their ships.`,'good');addRenown(3,'a holding held');}
- else{const newOwn=a.fac==='sea'?'ind':a.fac;st.own=newOwn;st.trib=false;st.gar=0;st.men=Math.round(a.men*.6);st.wealth*=.6;if(newOwn==='ind')st.rel=-50;log(`${raidName(a)} took ${SET[id].name}! Your garrison is slain or scattered.`,'war');toast(`${SET[id].name} has fallen to ${raidName(a)}.`);addRenown(-10,`the loss of ${SET[id].name}`);
-  if(S.facs[newOwn])S.facs[newOwn].griev=Math.max(0,S.facs[newOwn].griev-1);}}
+ if(rnd()<pw){const cut=k=>{st[k]=Math.max(0,(st[k]||0)-Math.round((st[k]||0)*(.1+rnd()*.25)));};cut('gar');cut('gber');cut('gbow');cut('gcav');log(`${raidName(a)} fell on ${SET[id].name}, but your people drove them back to their ships.`,'good');addRenown(3,'a holding held');}
+ else holdFalls(a,id);}
+function holdFalls(a,id){const st=S.sets[id];const newOwn=a.fac==='sea'?'ind':a.fac;st.own=newOwn;st.trib=false;st.gar=0;st.gbow=0;st.gber=0;st.gcav=0;st.men=Math.round(a.men*.6);st.wealth*=.6;if(newOwn==='ind')st.rel=-50;log(`${raidName(a)} took ${SET[id].name}! Your garrison is slain or scattered.`,'war');toast(`${SET[id].name} has fallen to ${raidName(a)}.`);addRenown(-10,`the loss of ${SET[id].name}`);
+  if(S.facs[newOwn])S.facs[newOwn].griev=Math.max(0,S.facs[newOwn].griev-1);}
 
 /* ---- sea fights ---- */
 function encounter(f,a){if(f.mission){a.held=true;missionEncounter(f,a);return;}a.held=true;setPaused(true);SEL={t:'fleet',id:f.id};queueEvent(()=>evEncounter(f,a));}
@@ -1317,7 +1330,7 @@ function rerenderHall(){if(modalOpen&&$('hallbox'))$('mbox').innerHTML=hallHTML(
 function hallHTML(){const tabs=[['bld','Buildings'],['war','Warband'],['ships','Shipyard'],['store','Storehouse'],['kin','Kin'],['hold','Holdings']];if(SAGA_N===2)tabs.push(['trib','Tribute round']);tabs.push(['gods','Gods'],['feud','Feuds'+((S.feuds||[]).length?' ('+S.feuds.length+')':'')]);
  let h=`<div id="hallbox"><button class="x" data-act="close">✕</button><h2>The hall at ${esc(SET[S.home].name)}</h2><div class="small">${Math.round(S.pop)}/${popCap()} free folk · ${S.thralls}/${thrallCap()} thralls · food ${Math.round(S.res.food)} · silver ${Math.round(S.res.silver)} · timber ${Math.round(S.res.timber)} · iron ${Math.round(S.res.iron)}</div><div class="tabs">${tabs.map(([k,n])=>`<button class="${hallTab===k?'on':''}" data-act="htab" data-arg="${k}">${n}</button>`).join('')}</div>`;
  if(hallTab==='bld'){h+=S.building?`<p class="story">Builders are at work on the ${esc(BLD[S.building.k].n)}: ${S.building.left} days left.</p>`:'<p class="small">One building project at a time. Timber comes from your woodlot; silver from trade, tribute and plunder.</p>';
-  h+=`<div class="grid3">${BLD_ORDER.map(k=>{const B=BLD[k],l=S.bld[k],nx=l<B.max?B.cost[l+1]:null;const rk=nx&&nx.rank&&rank()<nx.rank;return`<div class="bld"><h4>${esc(B.n)} <span class="lv">level ${l}/${B.max}</span></h4><div class="small">${esc(B.eff(l))}</div>${nx?`<div class="small" style="margin-top:3px">Next: ${esc(B.eff(l+1))}<br><b>${esc(costStr(nx))}</b>${rk?`<br><i>needs rank ${RANKS[nx.rank].n}</i>`:''}</div><button class="sm" data-act="build" data-arg="${k}" ${S.building||!canAfford(nx)||rk?'disabled':''}>${l?'Improve':'Build'}</button>`:'<div class="small"><i>Fully built</i></div>'}</div>`;}).join('')}</div>`;}
+  h+=`<div class="grid3">${BLD_ORDER.map(k=>{const B=BLD[k],l=S.bld[k],nx=l<B.max?B.cost[l+1]:null;const rk=nx&&((nx.rank&&rank()<nx.rank)||(nx.hall&&S.bld.hall<nx.hall));return`<div class="bld"><h4>${esc(B.n)} <span class="lv">level ${l}/${B.max}</span></h4><div class="small">${esc(B.eff(l))}</div>${nx?`<div class="small" style="margin-top:3px">Next: ${esc(B.eff(l+1))}<br><b>${esc(costStr(nx))}</b>${rk?`<br><i>needs ${nx.hall&&S.bld.hall<nx.hall?'Longhouse level '+nx.hall:'rank '+RANKS[nx.rank].n}</i>`:''}</div><button class="sm" data-act="build" data-arg="${k}" ${S.building||!canAfford(nx)||rk?'disabled':''}>${l?'Improve':'Build'}</button>`:'<div class="small"><i>Fully built</i></div>'}</div>`;}).join('')}</div>`;}
  if(hallTab==='war'){const cap=hirdCap();h+=`<p class="small">Warriors are chosen from your free folk and given arms and rings. Hird cap: <b>${totalMen('hird')}/${cap}</b> (longhouse and rank). Each costs silver to keep: hirdmen about 5 a year, bowmen 2, berserkers 8. Loyalty: <b>${Math.round(S.loyalty)}</b>. <b>Veterans:</b> every raid your warriors survive makes them better (★ up to ★★★: harder-hitting, tougher, steadier); fresh recruits dilute it. Berserkers: up to ${berserkCap()} (more with rank and a great hof).</p><p class="small" style="background:#0000000f;padding:4px 6px;border-radius:4px">Hirdmen you could recruit right now: <b>${Math.max(0,Math.min(hirdCap()-totalMen('hird'),Math.floor(S.res.silver/8),Math.floor(S.res.iron),Math.floor(S.pop-15)))}</b>. Limits: room in the hird ${Math.max(0,hirdCap()-totalMen('hird'))} · silver for ${Math.floor(S.res.silver/8)} · iron for ${Math.floor(S.res.iron)} · spare folk ${Math.max(0,Math.floor(S.pop-15))}. Men away in fleets and garrisons count toward the cap.</p>
   <table class="t"><tr><th>Warriors</th><th>At home</th><th>Everywhere</th><th>Recruit</th><th></th></tr>
   ${['hird','bow','berserk'].map(k=>{const c=RECRUIT[k];const lock=k==='berserk'&&(S.bld.hof<2||S.renown<300);return`<tr><td><b>${UT[k].n}</b>${vetLvl(k)?` <span title="Veterans: they fight and hold better" style="color:#a07a10">${'★'.repeat(vetLvl(k))}</span>`:''}<div class="small">${esc(UT[k].d)}</div></td><td>${S[k]}</td><td>${totalMen(k)}</td><td class="small">${c.silver} silver${c.iron?', '+c.iron+' iron':''} each${lock?'<br><i>needs hof level 2 and 300 renown</i>':''}</td><td><button class="sm" data-act="recruit" data-arg="${k}:1" ${lock?'disabled':''}>+1</button><button class="sm" data-act="recruit" data-arg="${k}:5" ${lock?'disabled':''}>+5</button><button class="sm alt" data-act="dismiss" data-arg="${k}:1">−1</button></td></tr>`;}).join('')}</table>
@@ -1338,7 +1351,7 @@ function hallHTML(){const tabs=[['bld','Buildings'],['war','Warband'],['ships','
  if(hallTab==='trib')h+=poliudieHTML();
  if(hallTab==='hold'){const hs=holdings();h+=hs.length?`<p class="small">Each holding has one plot per size. Shape each place for one purpose: fields, trade, defence, warriors, ships or worship. A steward (one of your captains) rules it in your name.</p><table class="t"><tr><th>Place</th><th>Status</th><th>Plots</th><th>Steward</th><th>Yield each harvest</th><th></th></tr>${hs.map(id=>{const s=SET[id],st=S.sets[id];const Y=holdYield(id);const sc=captById(st.stew);return`<tr><td><a href="#" data-act="selset" data-arg="${id}">${esc(s.name)}</a><div class="small">${st.trib?'':'garrison '+st.gar}</div></td><td>${st.trib?'Tributary':st.fief?'Jarldom':'Held'}${st.trib?'':`<div class="small">${palHTML(id)}</div>`}</td><td class="small">${st.trib?'—':specOf(id).map(k=>SPEC[k].icon+' '+esc(SPEC[k].n)).join('<br>')+(specOf(id).length<specSlots(id)?`<br><button class="sm" data-act="specpick" data-arg="${id}">Develop (${specSlots(id)-specOf(id).length} free)</button>`:'')}</td><td class="small">${st.trib?'—':sc?esc(captName(sc))+(st.fief?'':` <button class="sm alt" data-act="captrecall" data-arg="${id}">Recall</button>`):`<button class="sm" data-act="stewpick" data-arg="${id}">Appoint</button>`}</td><td class="small">${Math.round(Y.food)} food, ${Math.round(Y.silver)} silver${Y.timber?', '+Math.round(Y.timber)+' timber':''}</td><td>${st.trib?`<button class="sm alt" data-act="release" data-arg="${id}">Release</button>`:st.fief?'':`<button class="sm alt" data-act="maketrib" data-arg="${id}">Make tributary</button>`}</td></tr>`;}).join('')}</table><p class="small">To change a garrison, or to turn a tributary into a holding you rule directly, bring a fleet there and go ashore.</p>`:'<p><i>You hold no land beyond your own. Conquer a village, or frighten one into paying tribute.</i></p>';}
  return h+'</div>';}
-ACT.build=k=>{const l=S.bld[k],c=BLD[k].cost[l+1];if(!c||S.building||!canAfford(c))return;pay(c);S.building={k,left:c.days};log(`Work begins on the ${BLD[k].n}.`);toast(`You ordered: ${BLD[k].n}, level ${l+1} (${c.days} days).`);rerenderHall();};
+ACT.build=k=>{const l=S.bld[k],c=BLD[k].cost[l+1];if(!c||S.building||!canAfford(c)||(c.hall&&S.bld.hall<c.hall)||(c.rank&&rank()<c.rank))return;pay(c);S.building={k,left:c.days};log(`Work begins on the ${BLD[k].n}.`);toast(`You ordered: ${BLD[k].n}, level ${l+1} (${c.days} days).`);rerenderHall();};
 ACT.buildship=k=>{const T=SHIPS[k];if(S.yardJob||!canAfford(T.cost)||S.bld.yard<T.yard)return;pay(T.cost);const used=S.ships.map(s=>s.name);const nm=SHIP_NAMES.find(n=>!used.includes(n))||('Ship '+S.nextId);S.yardJob={type:k,left:T.days,name:nm};log(`The shipwrights lay the keel of a ${T.n}.`);rerenderHall();};
 ACT.recruit=a=>{const[k,n0]=a.split(':');const c=RECRUIT[k];let n=+n0;if(k==='hird')n=Math.min(n,hirdCap()-totalMen('hird'));if(k==='bow')n=Math.min(n,Math.floor(hirdCap()/2)+5-totalMen('bow'));if(k==='berserk')n=Math.min(n,berserkCap()-totalMen('berserk'));
  const lim={cap:n,silver:Math.floor(S.res.silver/c.silver),iron:c.iron?Math.floor(S.res.iron/c.iron):99,folk:Math.floor(S.pop-15)};n=Math.min(lim.cap,lim.silver,lim.iron,lim.folk);if(n<=0){const why=lim.cap<=0?(k==='hird'?`Your hird is full (${totalMen('hird')}/${hirdCap()}, counting men in fleets and garrisons). Enlarge the longhouse, rise in rank, or build a muster ground.`:'You have as many of these as your hall can keep.'):lim.iron<=0?`Each warrior needs 1 iron for his weapons and you have ${Math.floor(S.res.iron)}. Build a smithy, buy iron at a market, or raid for it.`:lim.silver<=0?`Not enough silver: each costs ${c.silver}.`:'Too few free folk at home: at least 15 must stay to work the land.';limitToast('r'+k,why);return;}
@@ -1410,10 +1423,10 @@ function openArrival(f,id){CITYHALL=null;const s=SET[id],st=S.sets[id];st.known=
  const fp=Math.round(fleetPower(f)),dp=Math.round(setDefense(id));
  h+=`<p class="small">${esc(KIND_N[s.kind])} of the ${esc(FACS[s.fac].people)} · ${st.own==='ind'?'a free chieftain':esc(FACS[st.own].n)+', under '+esc(facRuler(st.own))} · mood: <b>${relWord(r)}</b></p>
  <p class="story">${esc(arrivalFlavor(s,st,r))}</p>
- <p>Your strength: <b>${fp}</b> · their fighting men about <b>${Math.round(st.men/5)*5}</b>${wallOf(s)?' behind a palisade':''} (strength ${dp}).${SG[id].inland>12?` The place lies ${Math.round(SG[id].inland)} km inland; your march will be seen.`:''}</p>`;
+ <p>Your strength: <b>${fp}</b> · their fighting men about <b>${Math.round(st.men/5)*5}</b>${wallOf(s)>=2?' behind strong walls':(wallOf(s)||st.pal)?' behind a palisade':''} (strength ${dp}).${SG[id].inland>12?` The place lies ${Math.round(SG[id].inland)} km inland; your march will be seen.`:''}</p>`;
  const mk=s.kind==='market'||own(MKT,id);const barred=SAGA_N===2&&id==='constantinople'&&!S.flags.treaty1;
  h+=`<button class="choice" data-act="market" data-arg="${f.id}:${id}" ${mk&&r>-50&&!barred?'':'disabled'}>Trade<small>${barred?'The Romans let no armed Rus into their markets without a treaty.':mk?(r>-50?'Buy and sell at the market.':'They will not trade with you.'):'There is no market here.'}</small></button>`;
- h+=mustSiege(f,id)?`<button class="choice red" disabled>Strike at dawn<small>Their walls are too strong to rush from the beach. Lay siege first: from your siege camp you can storm the walls whenever you choose, and every day of siege weakens them.</small></button>`:`<button class="choice red" data-act="raid" data-arg="${f.id}:${id}">Strike at dawn<small>Land and attack. Plunder silver, food, goods and captives, and get back to the ships before the countryside gathers. Win outright and you may take the place.</small></button>`;
+ h+=mustSiege(f,id)?`<button class="choice red" disabled>Strike at dawn<small>Their walls are too strong to rush from the beach. Lay siege first: from your siege camp you can storm the walls whenever you choose, and every day of siege weakens them.</small></button>`:`<button class="choice red" data-act="raid" data-arg="${f.id}:${id}">Strike at dawn<small>Land and attack. Plunder silver, food, goods and captives, and get back to the ships before the countryside gathers. Win outright and you may take the place.${palOnly(id)?' A palisade is no siege work: your men rush the gate with axes and fire. The defenders fight harder at the stakes until the gate burns.':''}</small></button>`;
  h+=`<button class="choice" data-act="demand" data-arg="${f.id}:${id}">Demand tribute<small>Show your shields and ask for silver. If they fear you enough they pay, or even submit for good. If not, they will be ready for you.</small></button>`;
  h+=`<button class="choice" data-act="gift" data-arg="${f.id}:${id}" ${S.res.silver+f.silver<20?'disabled':''}>Offer gifts (20 silver)<small>Feast with them and give gifts: better relations.</small></button>`;
  if(s.kind==='market'||s.kind==='seat')h+=`<button class="choice" data-act="hire" data-arg="${f.id}:${id}" ${S.res.silver+f.silver<12||fleetMen(f)>=fleetSeats(f)?'disabled':''}>Hire landless warriors (12 silver each)<small>Young men without land look for a lord with a ship. They join this fleet as hirdmen if your hall has room.</small></button>`;
@@ -1897,7 +1910,11 @@ function faithSellMult(id){return faithOf()==='christ'&&isChristPlace(id)?1.1:1;
 /* ---------- sieges ---------- */
 // Walled places can be besieged: sit outside, let hunger and sickness work, build rams and ladders, bribe
 // someone to open a gate, or storm when you are ready. Relief armies and sallies come to break you.
-function mustSiege(f,id){const s=SET[id],st=S.sets[id];return canSiege(f,id)&&(wallOf(s)>0||(st.pal||0)>0)&&!(f.siege&&f.siege.id===id);}
+// A timber palisade is not a siege job: men rush the gate with axes and fire, climb the stakes on
+// felled trees and shields, and the place falls in a morning. Only strong walls (old Roman stone, great
+// earthwork forts) have to be besieged.
+function mustSiege(f,id){const s=SET[id];return canSiege(f,id)&&wallOf(s)>=2&&!(f.siege&&f.siege.id===id);}
+const palOnly=id=>wallOf(SET[id])<2&&(wallOf(SET[id])>0||(S.sets[id].pal||0)>0);
 function wallDefNow(f,id){const sg=f&&f.siege&&f.siege.id===id?f.siege:null;const w=Math.max(wallOf(SET[id]),S.sets[id].pal||0);if(sg&&sg.open)return 0;return .45*w*(sg&&sg.ram?.3:1)*(sg&&sg.ladders?.6:1)*(sg&&S.t-sg.start>siegeFood(id)?.75:1);}
 function canSiege(f,id){const s=SET[id],st=S.sets[id];return st.own!=='player'&&!f.mission&&!(SAGA_N===2&&id==='constantinople')&&(wallOf(s)>0||(st.pal||0)>0||s.size>=3);}
 function siegeFood(id){const s=SET[id];return 22+s.size*12+(s.kind==='fort'?14:0)+(s.kind==='market'?6:0);}
@@ -1926,7 +1943,7 @@ ACT.sgbribe=a=>{const f=fleetById(+a);if(!f||!f.siege||f.siege.bribeTried)return
 ACT.sgstorm=a=>{const f=fleetById(+a);if(!f||!f.siege)return;closeModal();const id=f.siege.id;f.at=id;startRaid(f,id);};
 ACT.sglift=a=>{const f=fleetById(+a);if(!f||!f.siege)return;log(`${f.name} lifts the siege of ${SET[f.siege.id].name}.`);f.siege=null;closeModal();sideDirty=true;};
 // battle effects of a siege, applied as the storm begins
-function siegeBattleMods(f,id){const sg=f&&f.siege;if(!sg||sg.id!==id||!B)return;const starving=S.t-sg.start>siegeFood(id);
+function siegeBattleMods(f,id){const sg=f&&f.siege;if(!B)return;if(!sg||sg.id!==id){if(palOnly(id)){B.wall=Math.max(1,B.wall||0);B.palRush=1;B.wallDef=.3+.1*Math.max(0,(S.sets[id].pal||0)-1);}return;}const starving=S.t-sg.start>siegeFood(id);
  if(sg.open){B.wall=0;B.msg='The gate stands open!';B.msgT=4;}
  else{B.wallDef=wallDefNow(f,id);B.breach=(sg.ram?2.4:1)*(sg.ladders?1.5:1);if(B.breach>1){B.msg=sg.ram?'The ram has smashed the gate!':'Ladders against the walls!';B.msgT=4;}}
  for(const q of B.sq)if(q.side==='D'){if(sg.ladders)q.morale-=10;if(starving){q.morale-=15;q.base-=10;}if(sg.open)q.morale-=15;}}
@@ -2037,15 +2054,17 @@ function holdSiegeDays(id){const st=S.sets[id];return 8+6*wallOf(SET[id])+9*(st.
 function raidSiegeStart(a){const id=a.target,s=SET[id];const days=holdSiegeDays(id);const g=SG[id].dock;
  Object.assign(a,{besiege:id,until:S.t+days,held:true,path:[],x:g.x,y:g.y});S.ai.push(a);
  log(`${raidName(a)} lays siege to ${s.name}. Behind its walls the garrison can hold out about ${days} days.`,'war');toast(`${s.name} is besieged! The garrison can hold about ${days} days.`);setPaused(true);
- queueEvent(()=>showEvent(`${s.name} is besieged`,`${raidName(a)} has come ashore at ${s.name} with about ${a.men} men and dug in around the walls. Your garrison of ${S.sets[id].gar} has shut the gates. Behind ${S.sets[id].pal?'your palisade':'its walls'} they can hold about ${days} days. Each day the attackers lose men at the walls. Sail a fleet there to break the siege, or trust the walls.`,[{t:'Show me the town',fn:()=>{SEL={t:'set',id};sideDirty=true;}},{t:'Trust the walls'}]));}
-function breakSiege(f,a){if(!f||!a||!S.ai.includes(a))return false;const id=a.besiege,st=S.sets[id];const sally=Math.round(st.gar*.6);const foe={kind:'war',fac:a.fac==='sea'?'ind':a.fac,men:Math.max(5,a.men-sally),ships:0,land:1};
+ queueEvent(()=>showEvent(`${s.name} is besieged`,`${raidName(a)} has come ashore at ${s.name} with about ${a.men} men and dug in around the walls. Your garrison (${garList(S.sets[id])}) has shut the gates. Behind ${S.sets[id].pal?'your palisade':'its walls'} they can hold about ${days} days. Each day the attackers lose men at the walls. Sail a fleet there to break the siege, or trust the walls.`,[{t:'Show me the town',fn:()=>{SEL={t:'set',id};sideDirty=true;}},{t:'Trust the walls'}]));}
+const sallyOf=st=>Math.round(garStrength(st));
+const garList=st=>[[st.gar,'hirdmen'],[st.gber,'berserkers'],[st.gbow,'bowmen'],[st.gcav,'horsemen']].filter(x=>x[0]>0).map(x=>x[0]+' '+x[1]).join(', ')||'no warriors';
+function breakSiege(f,a){if(!f||!a||!S.ai.includes(a))return false;const id=a.besiege,st=S.sets[id];const sally=sallyOf(st);const foe={kind:'war',fac:a.fac==='sea'?'ind':a.fac,men:Math.max(5,a.men-sally),ships:0,land:1};
  const r=seaFight(f,foe);if(r.win){S.ai=S.ai.filter(x=>x!==a);addRenown(10+Math.round(a.men/10),`breaking the siege of ${SET[id].name}`);S.stats.battleWins++;log(`${f.name} and the garrison of ${SET[id].name} break the siege! ${raidName(a)} flees to the ships. You lost ${r.dead} men.`,'good');toast(`The siege of ${SET[id].name} is broken!`);}
  else{a.men=Math.max(5,Math.round(a.men*Math.max(.5,r.eLeft)));log(`${f.name} fails to break the siege of ${SET[id].name} and loses ${r.dead} men.`,'war');toast(`${f.name} could not break the siege. You lost ${r.dead} men.`);}sideDirty=true;return r.win;}
 function reliefHTML(f,id){const st=S.sets[id],g=SG[id];let h='';const sg=S.ai.find(a=>a.besiege===id);
- if(sg){const sally=Math.round(st.gar*.6);h+=`<h3>${esc(SET[id].name)} is under siege</h3><button class="choice red" data-act="breaksiege" data-arg="${f.id}:${sg.id}" ${fleetMen(f)>0?'':'disabled'}>Break the siege<small>Attack ${esc(raidName(sg))} in the siege lines (about ${sg.men} men). Your garrison sallies out with about ${sally}. Your strength ${Math.round(fleetPower(f))}.</small></button>`;}
+ if(sg){h+=`<h3>${esc(SET[id].name)} is under siege</h3><button class="choice red" data-act="breaksiege" data-arg="${f.id}:${sg.id}" ${fleetMen(f)>0?'':'disabled'}>Break the siege<small>Fight ${esc(raidName(sg))} in the siege lines (about ${sg.men} men) on the field. The whole garrison sallies out with you: ${esc(garList(st))}. Your fleet's strength ${Math.round(fleetPower(f))}, the garrison's about ${sallyOf(st)}.</small></button>`;}
  for(const a of S.ai){if(a===sg||a.kind==='trade'||!aiVisible(a)||Math.hypot(a.x-g.x,a.y-g.y)>40)continue;h+=`<button class="choice red" data-act="chasefoe" data-arg="${f.id}:${a.id}">Attack ${esc(raidName(a))}<small>Their ships lie off the coast here (about ${a.men} men). Put out and fall on them.</small></button>`;}
  return h;}
-ACT.breaksiege=x=>{const[fid,aid]=x.split(':').map(Number);const f=fleetById(fid),a=S.ai.find(q=>q.id===aid);if(!f||!a||f.at!==a.besiege){closeModal();return;}const id=a.besiege;breakSiege(f,a);if(S.fleets.includes(f)&&f.at===id)openArrival(f,id);else closeModal();};
+ACT.breaksiege=x=>{const[fid,aid]=x.split(':').map(Number);const f=fleetById(fid),a=S.ai.find(q=>q.id===aid);if(!f||!a||f.at!==a.besiege){closeModal();return;}closeModal();startHomeDefense(a,false,a.besiege);};
 ACT.chasefoe=x=>{const[fid,aid]=x.split(':').map(Number);const f=fleetById(fid);if(!f||!S.ai.some(q=>q.id===aid))return;closeModal();SEL={t:'fleet',id:f.id};orderChase(f,aid);};
 function raidSiegeDaily(){for(const a of S.ai.slice()){if(!a.besiege)continue;const id=a.besiege,st=S.sets[id];
   if(st.own!=='player'){S.ai=S.ai.filter(x=>x!==a);continue;}
@@ -2053,10 +2072,10 @@ function raidSiegeDaily(){for(const a of S.ai.slice()){if(!a.besiege)continue;co
   const wl=wallOf(SET[id])+(st.pal||0)+(hasSpec(id,'fort')?1:0)+(isHall2(id)?1:0);a.men=Math.max(5,Math.round(a.men*(1-.006*wl-.004)));if(rnd()<.12&&st.gar>2)st.gar--;
   // a fleet of yours in the harbour can break the siege
   const f=S.fleets.find(q=>q.at===id&&q.state!=='battle'&&fleetMen(q)>0);
-  if(f&&S.t-(a.offered||-99)>=5){a.offered=S.t;const sally=Math.round(st.gar*.6);
+  if(f&&S.t-(a.offered||-99)>=5){a.offered=S.t;const sally=sallyOf(st);
    const fight=()=>breakSiege(f,a);
    if(f.mission){if(fleetPower(f)>a.men)fight();continue;}
-   setPaused(true);queueEvent(()=>{if(!S.ai.includes(a))return;showEvent(`Break the siege of ${SET[id].name}`,`${f.name} lies in the harbour. ${raidName(a)} still has about ${a.men} men in the siege lines; your garrison (${st.gar}) will sally out when you attack. Your strength ${Math.round(fleetPower(f))} with about ${sally} from the walls, theirs about ${a.men}.`,[{t:'Attack the siege lines',cls:'red',fn:fight},{t:'Wait'}]);});continue;}
+   setPaused(true);queueEvent(()=>{if(!S.ai.includes(a))return;showEvent(`Break the siege of ${SET[id].name}`,`${f.name} lies in the harbour. ${raidName(a)} still has about ${a.men} men in the siege lines; your whole garrison (${garList(st)}) will sally out when you attack. Your fleet's strength ${Math.round(fleetPower(f))} with about ${sally} from the walls, theirs about ${a.men}.`,[{t:'Attack the siege lines',sub:'Fight the battle yourself.',cls:'red',fn:()=>{if(S.ai.includes(a))startHomeDefense(a,false,id);}},{t:'Let the captains fight it',sub:'The battle is fought without you directing it.',fn:()=>{if(S.ai.includes(a))startHomeDefense(a,true,id);}},{t:'Wait'}]);});continue;}
   // last assault when the time runs out
   if(S.t>=a.until){S.ai=S.ai.filter(x=>x!==a);raidArrive(a);}}}
 /* ---- a hall you raised in a conquered city opens like your home hall ---- */
@@ -2304,7 +2323,7 @@ function stall(g,x,y,col){g.fillStyle='#5a3e22';g.fillRect(x,y-6,1,6);g.fillRect
 function longship(g,x,y,sail){g.fillStyle='#3a2414';g.beginPath();g.moveTo(x-9,y);g.quadraticCurveTo(x,y+5,x+9,y);g.lineTo(x+11,y-4);g.lineTo(x+7,y-1);g.lineTo(x-7,y-1);g.lineTo(x-11,y-4);g.closePath();g.fill();g.fillStyle='#2a1a10';g.fillRect(x-.5,y-14,1,13);g.fillStyle=sail;g.fillRect(x-5,y-13,10,8);g.strokeStyle='rgba(255,240,210,.5)';g.lineWidth=.6;for(let k=-3;k<=3;k+=3){g.beginPath();g.moveTo(x+k,y-13);g.lineTo(x+k,y-5);g.stroke();}}
 function townStats(id){const s=SET[id],st=S.sets[id];const home=id===S.home;const SZ=['','Hamlet','Village','Town'];
  const goods=s.prod.map(g=>GOODS[g]?GOODS[g].n:g).join(', ');const wall=home?S.bld.wall:wallOf(s);
- const rows=home?[['Folk',`${Math.round(S.pop)} free, ${S.thralls} thralls`],['Warriors',`${S.hird} hird, ${S.bow} bowmen at home`],['Longhouse',`level ${S.bld.hall}`],['Walls',S.bld.wall?`palisade level ${S.bld.wall}`:'none'],['Market',S.bld.market?'trading place':'none'],['Ships home',String(S.ships.filter(x=>x.loc==='home').length)]]
+ const rows=home?[['Folk',`${Math.round(S.pop)} free, ${S.thralls} thralls`],['Warriors',`${S.hird} hird, ${S.bow} bowmen at home`],['Longhouse',`level ${S.bld.hall}`],['Walls',S.bld.wall>=4?'stone walls':S.bld.wall?`palisade level ${S.bld.wall}`:'none'],['Market',S.bld.market?'trading place':'none'],['Ships home',String(S.ships.filter(x=>x.loc==='home').length)]]
   :[['Size',`${SZ[s.size]} (${s.size} of 3)`],['Fighting men',st.own==='player'?(st.trib?`about ${Math.round(st.men/5)*5} (their own)`:`${st.gar} of your hird`):intelMen(id)],['Wealth',st.own==='player'?(st.wealth>.8?'rich':st.wealth>.45?'recovering':'stripped bare'):intelWealth(id)],['Walls',wall?(wall>1?'strong walls':'palisade'):'none'],['Market',s.kind==='market'?'<b style="color:#8a5a00">yes, trade here</b>':'no'],['Produces',goods]];
  return`<div class="tstats">${rows.map(([k,v])=>`<span>${k}: <b>${k==='Market'?v:esc(v)}</b></span>`).join('')}</div>`;}
 
@@ -2714,15 +2733,19 @@ function startRaid(f,id){const s=SET[id],st=S.sets[id];closeModal();
  placeDefenders(D,blds,true);D.forEach(q=>{q.wall=q.type==='guard'||q.type==='frank';});
  const ter=makeTerrain(id);const hh=ter.hills.find(h=>!h.town&&Math.hypot(h.x-VC.x,h.y-VC.y)<330);if(hh)D.filter(q=>q.type==='archer').forEach((q,i)=>{q.x=hh.x+(i-.5)*30;q.y=hh.y;q.post={x:q.x,y:q.y};});
  initBattle({mirror:seaOnLeft(id),ter,mode:'raid',set:id,f,ps:'A',sq:[...A,...D],blds,pool:men-present,wall:wallOf(s),title:`The raid on ${s.name}`,eq:{A:armsBonus(),D:s.fac==='frank'?.2:s.size*.04},fac:st.own,totals:tot});siegeBattleMods(f,id);}
-function startHomeDefense(a,auto){const s=SET[S.home];const tot={silver:S.res.silver*.6,food:S.res.food*.5,goods:{},captives:Math.round(S.pop*.12)};for(const g in S.store)if(S.store[g])tot.goods[g]=S.store[g]*.6;
- const docked=S.fleets.filter(f=>f.at===S.home);const pool={hird:S.hird,bow:S.bow,berserk:S.berserk,cav:S.cav||0,bondi:Math.round(S.pop*.22)};for(const f of docked)for(const k in pool)pool[k]+=f.men[k]||0;
+// at = a town you hold (a garrison, a hall city): every warrior stationed there and every crew in the
+// harbour fights, as at home.
+function startHomeDefense(a,auto,at0){const at=at0||S.home,home=at===S.home,s=SET[at],st=S.sets[at];
+ for(const f of S.fleets)if(f.at!==at&&f.state!=='battle'&&!f.mission&&!atPlace(f.at)&&nearPort(f)===at)dockAt(f);
+ const tot=home?{silver:S.res.silver*.6,food:S.res.food*.5,goods:{},captives:Math.round(S.pop*.12)}:{silver:Math.round(12*s.size*(st.wealth||.5)),food:60*s.size,goods:{},captives:0};if(home)for(const g in S.store)if(S.store[g])tot.goods[g]=S.store[g]*.6;
+ const docked=S.fleets.filter(f=>f.at===at&&f.state!=='battle');const pool=home?{hird:S.hird,bow:S.bow,berserk:S.berserk,cav:S.cav||0,bondi:Math.round(S.pop*.22)}:{hird:st.gar||0,bow:st.gbow||0,berserk:st.gber||0,cav:st.gcav||0,bondi:Math.round(baseMen(s)*.2)};for(const f of docked)for(const k in pool)pool[k]+=f.men[k]||0;
  const tm=pool.hird+pool.bow+pool.berserk+pool.bondi+pool.cav;const size=Math.max(18,Math.ceil(tm/7));const D=[];for(const k of['cav','berserk','hird','bow','bondi'])D.push(...splitSquads('D',k,pool[k],size,mkSquad));
- const blds=makeBuildings(4+S.bld.hall*2,tot,S.bld.hof>0,S.bld.market>0);placeDefenders(D,blds,false);
+ const blds=home?makeBuildings(4+S.bld.hall*2,tot,S.bld.hof>0,S.bld.market>0):makeBuildings([5,8,11][s.size-1],tot,s.kind==='sacred',s.kind==='market');placeDefenders(D,blds,false);
  const as=Math.max(18,Math.ceil(a.men/7));const big=a.fac!=='sea'&&a.fac!=='ind';const g=Math.round(a.men*(big?.35:.45)),ar=Math.round(a.men*.15);const gt=a.fac==='frank'?'frank':'guard';
  const A=[...splitSquads('A',gt,g,as,mkSquad),...splitSquads('A','archer',ar,as,mkSquad),...splitSquads('A','levy',a.men-g-ar,as,mkSquad)];placeLine(A,SHIPX+60,420);
- initBattle({mirror:seaOnLeft(S.home),ter:makeTerrain(S.home),mode:'defend',set:S.home,raid:a,ps:'D',sq:[...A,...D],blds,pool:0,wall:S.bld.wall,title:`${raidName(a)} attacks ${s.name}`,eq:{A:big?.12:.05,D:armsBonus()},fac:a.fac,totals:tot,pool0:pool,docked},auto);}
+ initBattle({mirror:seaOnLeft(at),ter:makeTerrain(at),mode:'defend',set:at,raid:a,ps:'D',sq:[...A,...D],blds,pool:0,wall:home?S.bld.wall:Math.min(3,Math.max(wallOf(s),st.pal||0)+(hasSpec(at,'fort')?1:0)),chief:home||docked.some(f=>f.chief),title:`${raidName(a)} attacks ${s.name}`,eq:{A:big?.12:.05,D:armsBonus()},fac:a.fac,totals:tot,pool0:pool,docked},auto);}
 function initBattle(o,auto){B=Object.assign({t:0,nextWave:22,taken:{silver:0,food:0,goods:{},captives:0},fx:[],sel:null,speed:1,paused:false,auto:false,withdrawA:false,over:false,result:null,msg:'',msgT:0},o);
- B.chief=o.mode==='raid'?!!(o.f&&o.f.chief):true;for(const q of B.sq)unstick(q);B.totalA0=B.sq.filter(s=>s.side==='A').reduce((a,s)=>a+s.men,0);B.totalD0=B.sq.filter(s=>s.side==='D').reduce((a,s)=>a+s.men,0)+B.pool;
+ B.chief=o.mode==='raid'?!!(o.f&&o.f.chief):o.chief!=null?!!o.chief:true;for(const q of B.sq)unstick(q);B.totalA0=B.sq.filter(s=>s.side==='A').reduce((a,s)=>a+s.men,0);B.totalD0=B.sq.filter(s=>s.side==='D').reduce((a,s)=>a+s.men,0)+B.pool;
  B.lead=o.mode==='raid'&&o.f?fleetLeader(o.f):null;B.atkM=(B.chief?1.08:1)*(has(B.lead,'fierce')?1.12:1);for(const s of B.sq)s.face=s.side==='A'?0:Math.PI;
  const pm=(o.mode==='raid'&&o.f?captainMorale(o.f):10)+[0,5,10][S.bld.hof]+(S.loyalty-50)/5;for(const s of B.sq)if(s.side===B.ps&&s.type!=='levy'){s.vet=vetLvl(s.type);s.base+=pm+s.vet*6;s.morale=s.base;}
  if(auto){B.auto=true;let n=0;while(!B.over&&n<2400){battleStep(.2);n++;}if(!B.over)endBattle(B.ps==='A'?'withdraw':'victory');return;}
@@ -2736,6 +2759,7 @@ const alive=s=>!s.gone;
 const onField=s=>!s.gone&&!s.rout;
 
 function battleStep(dt){if(B.over)return;B.t+=dt;
+ if(B.palRush===1&&B.t>=16){B.palRush=2;B.wallDef*=.4;if(!B.auto)bmsg('The gate is burning! Your axemen hew a way through the stakes.');}
  // reinforcements
  if(B.mode==='raid'&&B.pool>0&&B.t>=B.nextWave){const n=Math.min(B.pool,Math.max(8,Math.round(B.pool*.4)));B.pool-=n;const sz=Math.max(18,Math.ceil(n/3));const ws=splitSquads('D','levy',n,sz,mkSquad);ws.forEach((q,i)=>{q.x=BW-10;q.y=80+rnd()*(BH-160);B.sq.push(q);});B.nextWave=B.t+20+rnd()*8;if(!B.auto)bmsg(`${n} more farmers come running from the fields!`);}
  const sq=B.sq;
@@ -2836,14 +2860,15 @@ function applyBattle(res){
    siegeAfter(f,res);feudOnRaid(B.set,res,r.killed,r.captDied);if(r.chiefDied)startFeud('us',B.set,`${rulerName(S.ruler)} fell at ${s.name}.`);}
  }else{const sv=survivors('D');const P=B.pool0;const lost={};for(const k in P){lost[k]=Math.max(0,P[k]-(sv[k]||0));}r.lost=lost;
   // take losses: home pools first, then docked fleets
-  const takeFrom=(k,n)=>{if(k==='bondi'){S.pop=Math.max(5,S.pop-n);return;}let left=n;const h=Math.min(S[k],left);S[k]-=h;left-=h;for(const f of B.docked){if(left<=0)break;const m=Math.min(f.men[k]||0,left);f.men[k]-=m;left-=m;}};
+  const home=B.set===S.home;const takeFrom=(k,n)=>{if(k==='bondi'){if(home)S.pop=Math.max(5,S.pop-n);return;}let left=n;const h=Math.min(home?(S[k]||0):poolGet(B.set,k),left);if(home)S[k]-=h;else poolAdd(B.set,k,-h);left-=h;for(const f of B.docked){if(left<=0)break;const m=Math.min(f.men[k]||0,left);f.men[k]-=m;left-=m;}};
   for(const k in lost)takeFrom(k,lost[k]);r.killed=dead('A');const T=B.taken;
+  if(!home){for(const k of['hird','bow','berserk','cav'])if(B.sq.some(q=>q.side==='D'&&q.type===k))S.vet[k]=Math.min(100,(S.vet[k]||0)+(res==='victory'?2:.5));holdBattleAfter(r,res);if(B.raid.src)S.sets[B.raid.src].men=Math.max(5,S.sets[B.raid.src].men-Math.round(r.killed*.5));if(B.chief&&rnd()<(res==='defeat'?.04:.004))r.chiefDied=true;return r;}
   const s0=S.res.silver,f0=S.res.food,p0=S.pop;const lossS=Math.min(S.res.silver,T.silver),lossF=Math.min(S.res.food,T.food),lossC=Math.min(Math.round(T.captives),Math.round(S.pop*.3));
   S.res.silver-=lossS;S.res.food-=lossF;S.pop=Math.max(5,S.pop-lossC);if(res==='defeat'){S.res.silver*=.5;S.res.food*=.65;S.pop=Math.max(5,S.pop*.92);}for(const g in T.goods){if(S.store[g])S.store[g]=Math.max(0,Math.round(S.store[g]-T.goods[g]));}
   r.stolen={silver:Math.round(s0-S.res.silver),food:Math.round(f0-S.res.food),captives:Math.round(p0-S.pop)};S.stats.battles++;for(const k of['hird','bow','berserk','bondi','cav'])if(B.sq.some(q=>q.side==='D'&&q.type===k))S.vet[k]=Math.min(100,(S.vet[k]||0)+(res==='victory'?2:.5));
   if(res==='victory'){S.stats.battleWins++;addRenown(10+Math.round(r.killed/5),'driving off the raiders');S.loyalty=clamp(S.loyalty+8,0,100);}else{addRenown(-15,'your hall was sacked');S.loyalty=clamp(S.loyalty-15,0,100);}
   if(B.raid.src)S.sets[B.raid.src].men=Math.max(5,S.sets[B.raid.src].men-Math.round(r.killed*.5));
-  if(S.ruler&&rnd()<(res==='defeat'?.04:.004))r.chiefDied=true;}
+  if(B.chief&&S.ruler&&rnd()<(res==='defeat'?.04:.004))r.chiefDied=true;}
  return r;}
 function stowLoot(f,T){const out={silver:Math.round(T.silver),food:0,goods:{},captives:0,left:[]};f.silver+=T.silver;let room=fleetCargoCap(f)-cargoUsed(f);
  const gs=Object.keys(T.goods).sort((a,b)=>GOODS[b].b-GOODS[a].b);for(const g of gs){const q=Math.min(room,Math.floor(T.goods[g]));if(q>0){f.cargo[g]=(f.cargo[g]||0)+q;out.goods[g]=q;room-=q;}if(Math.floor(T.goods[g])>q)out.left.push(GOODS[g].n.toLowerCase());}
@@ -2874,10 +2899,18 @@ ACT.aft=a=>{const{after}=AFT;const s=SET[B.set],st=S.sets[B.set],f=B.f;const pre
  closeModal();after();};
 function showGarrisonPick(){const f=B.f;const s=SET[B.set];const opts=[5,10,15,20,40].filter(n=>n<=f.men.hird&&n>=minGar(B.set));showModal(`<h2>Garrison for ${esc(s.name)}</h2><p>How many hirdmen stay behind? More men hold it better against counter-raids. You have ${f.men.hird} hirdmen in this fleet.</p><div class="row">${opts.map(n=>`<button class="big" data-act="garpick" data-arg="${n}">${n}</button>`).join('')}</div>`);}
 ACT.garpick=a=>{const n=+a;const f=B.f,s=SET[B.set],st=S.sets[B.set];const prev=st.own;f.men.hird-=n;st.orig=prev;st.own='player';st.trib=false;st.gar=n;st.men=Math.round(baseMen(s)*.3);if(S.facs[prev])S.facs[prev].griev+=2;S.stats.conquests++;addRenown(12+s.size*10,`the taking of ${s.name}`);log(`${s.name} is yours. ${n} hirdmen stay as its garrison.`,'hist');closeModal();AFT.after();if(String(prev).startsWith('rv'))rivalSeatCheck(prev,true);};
-function defenseReport(r){const s=SET[B.set];const a=B.raid;let h=`<h2>${r.res==='victory'?'The raiders are beaten off!':'Your hall is sacked'}</h2><p class="story">${r.res==='victory'?`${esc(raidName(a))} leave their dead on your fields and row away.`:'Smoke rises from the thatch. The raiders carry off what they can and are gone with the tide.'}</p>
+// after a fight for a town you hold: a siege broken, a siege that goes on, or the town lost
+function holdBattleAfter(r,res){const a=B.raid,id=B.set,nm=SET[id].name;S.stats.battles++;const left=B.sq.filter(q=>q.side==='A'&&!q.gone).reduce((n,q)=>n+Math.round(q.men),0);
+ if(res==='victory'){S.ai=S.ai.filter(x=>x!==a);S.stats.battleWins++;addRenown(8+Math.round(r.killed/8),`holding ${nm}`);r.hold='held';}
+ else if(S.ai.includes(a)){a.men=Math.max(5,left);r.hold='siege';}
+ else{S.ai=S.ai.filter(x=>x!==a);holdFalls(a,id);r.hold='lost';}sideDirty=true;}
+function defenseReport(r){if(B.set!==S.home)return holdReport(r);const s=SET[B.set];const a=B.raid;let h=`<h2>${r.res==='victory'?'The raiders are beaten off!':'Your hall is sacked'}</h2><p class="story">${r.res==='victory'?`${esc(raidName(a))} leave their dead on your fields and row away.`:'Smoke rises from the thatch. The raiders carry off what they can and are gone with the tide.'}</p>
  <p>They carried off: ${r.stolen.silver} silver, ${r.stolen.food} food${r.stolen.captives?`, ${r.stolen.captives} of your people`:''}.</p><p>Your dead: ${esc(lossStr(r.lost))}. Raiders slain: about ${Math.round(r.killed)}.</p><div class="row"><button class="gold" data-act="close">Continue</button></div>`;
  log(`${raidName(a)} attacked ${s.name}: ${r.res==='victory'?'beaten off':'your hall was sacked'}.`,r.res==='victory'?'good':'war');showModal(h,()=>{if(r.chiefDied)rulerDies(`fell defending the hall`);});}
 
+function holdReport(r){const nm=esc(SET[B.set].name),a=B.raid;const H={held:[`${nm} holds!`,`${esc(raidName(a))} break and run for their ships. The garrison cheers from the gate.`],siege:[`Beaten back at ${nm}`,`You could not drive them off. ${esc(raidName(a))} still sit in the siege lines with about ${a.men} men; the garrison holds the walls for now.`],lost:[`${nm} has fallen`,`${esc(raidName(a))} are over the walls. The garrison is slain or scattered.`]}[r.hold];
+ log(`${raidName(a)} at ${SET[B.set].name}: ${r.hold==='held'?'beaten off':r.hold==='siege'?'the siege goes on':'the town is lost'}. You lost ${lossStr(r.lost)}.`,r.hold==='held'?'good':'war');
+ showModal(`<h2>${H[0]}</h2><p class="story">${H[1]}</p><p>Your dead: ${esc(lossStr(r.lost))}. Attackers slain: about ${Math.round(r.killed)}.</p><div class="row"><button class="gold" data-act="close">Continue</button></div>`,()=>{if(r.chiefDied)rulerDies(`fell defending ${SET[B.set]?SET[B.set].name:'a town'}`);});}
 /* ---- battle UI ---- */
 function renderBattleUI(){if(!B)return;const mine=B.sq.filter(s=>s.side===B.ps);const sumSide=side=>B.sq.filter(s=>s.side===side&&onField(s)).reduce((a,s)=>a+Math.round(s.men),0);
  const T=B.taken;const lootTxt=B.mode==='raid'?`Plunder: ◈${Math.round(T.silver)} · 🌾${Math.round(T.food)} · captives ${Math.floor(T.captives)}`:`Lost so far: ◈${Math.round(T.silver)} · 🌾${Math.round(T.food)}`;
