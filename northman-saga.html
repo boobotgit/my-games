@@ -2828,7 +2828,7 @@ function applyBattle(res){
   if(res!=='defeat'&&r.loot&&(r.loot.silver>5||r.loot.food>50)){S.stats.raidWins++;}
   const ren=(res==='victory'?8+s.size*6:res==='withdraw'?3:-6)+(r.loot?r.loot.silver/14:0)+r.killed/6;addRenown(Math.round(ren*(f.chief?1:.6)),`the raid on ${s.name}`);
   if(res==='victory')S.stats.battleWins++;S.loyalty=clamp(S.loyalty+(res==='defeat'?-12:res==='victory'?8:3),0,100);
-  r.lostTot=lostTot;if(f.chief){const risk=res==='defeat'?.18:lostTot>B.totalA0*.4?.05:.015;if(rnd()<risk)r.chiefDied=true;}
+  r.lostTot=lostTot;if(f.chief){const risk=res==='defeat'?.05:lostTot>B.totalA0*.4?.02:.004;if(rnd()<risk)r.chiefDied=true;}
   if(!fleetMen(f)){r.fleetLost=true;}
   if(B.lead){captGain(B.lead,res);const risk=(res==='defeat'?.15:lostTot>B.totalA0*.4?.05:.012)*(has(B.lead,'bold')?2:1)*(has(B.lead,'cautious')?.5:1);if(rnd()<risk)r.captDied=B.lead;}
   {const P=f.chief?S.ruler:B.lead;if(res==='victory'){deed(P,'win');if(s.kind==='sacred'||isChristPlace(B.set))deed(P,'church');}if(res==='withdraw')deed(P,'withdraw');if(res==='defeat'&&!r.captDied&&!r.chiefDied)deed(P,'defeat');if(relB>=25||allyB)deed(P,'oath');
@@ -2843,7 +2843,7 @@ function applyBattle(res){
   r.stolen={silver:Math.round(s0-S.res.silver),food:Math.round(f0-S.res.food),captives:Math.round(p0-S.pop)};S.stats.battles++;for(const k of['hird','bow','berserk','bondi','cav'])if(B.sq.some(q=>q.side==='D'&&q.type===k))S.vet[k]=Math.min(100,(S.vet[k]||0)+(res==='victory'?2:.5));
   if(res==='victory'){S.stats.battleWins++;addRenown(10+Math.round(r.killed/5),'driving off the raiders');S.loyalty=clamp(S.loyalty+8,0,100);}else{addRenown(-15,'your hall was sacked');S.loyalty=clamp(S.loyalty-15,0,100);}
   if(B.raid.src)S.sets[B.raid.src].men=Math.max(5,S.sets[B.raid.src].men-Math.round(r.killed*.5));
-  if(S.ruler&&rnd()<(res==='defeat'?.1:.015))r.chiefDied=true;}
+  if(S.ruler&&rnd()<(res==='defeat'?.04:.004))r.chiefDied=true;}
  return r;}
 function stowLoot(f,T){const out={silver:Math.round(T.silver),food:0,goods:{},captives:0,left:[]};f.silver+=T.silver;let room=fleetCargoCap(f)-cargoUsed(f);
  const gs=Object.keys(T.goods).sort((a,b)=>GOODS[b].b-GOODS[a].b);for(const g of gs){const q=Math.min(room,Math.floor(T.goods[g]));if(q>0){f.cargo[g]=(f.cargo[g]||0)+q;out.goods[g]=q;room-=q;}if(Math.floor(T.goods[g])>q)out.left.push(GOODS[g].n.toLowerCase());}
@@ -3371,7 +3371,7 @@ function evEncounter(f,a){if(!S.ai.includes(a)){toast('The ship slipped away bef
   {t:'Hail her and let her pass',fn:()=>{delete a.held;}}]);return;}
  const P=Math.round(fleetPower(f));showEvent('War sails!',`${f.name} meets ${raidName(a)} at sea: ${a.ships} ships and about ${a.men} warriors, bound for ${SET[a.target].name}. Your strength: ${P}.`,[
   {t:'Lash the ships together and fight',sub:'A sea battle: ship against ship, until one side breaks.',cls:'red',fn:()=>{const r=seaFight(f,a);if(r.win){S.ai=S.ai.filter(x=>x!==a);if(a.kind==='war'&&S.facs[a.fac])S.facs[a.fac].rel=clamp(S.facs[a.fac].rel-12,-100,100);captGain(fleetLeader(f),'victory');addRenown(8+a.men/8,'victory at sea');S.stats.battleWins++;log(`Victory at sea! ${raidName(a)} is broken. You lost ${r.dead} ${r.dead===1?'man':'men'}.`,'good');toast('Victory at sea!');if(f.chief&&rnd()<.02)rulerDies('fell in the sea battle');}
-    else{delete a.held;a.men=Math.round(a.men*r.eLeft);log(`Your fleet is beaten at sea and pulls away, losing ${r.dead} men.`,'war');if(f.chief&&rnd()<.1)rulerDies('fell in the sea battle');}S.stats.battles++;sideDirty=true;if(f&&!fleetMen(f)){S.fleets=S.fleets.filter(x=>x!==f);}}},
+    else{delete a.held;a.men=Math.round(a.men*r.eLeft);log(`Your fleet is beaten at sea and pulls away, losing ${r.dead} men.`,'war');if(f.chief&&rnd()<.04)rulerDies('fell in the sea battle');}S.stats.battles++;sideDirty=true;if(f&&!fleetMen(f)){S.fleets=S.fleets.filter(x=>x!==f);}}},
   {t:'Stand off',sub:'Let them pass. They will continue to their target.',fn:()=>{delete a.held;}}]);}
 function randomEvent(){const d=doy(),ev=[];
  ev.push(()=>showEvent('A skald at your door','A wandering skald asks for a place by your fire. For a gold ring he will make a poem of your deeds that will be sung in every hall.',[{t:'Give him a ring (15 silver)',dis:S.res.silver<15,fn:()=>{S.res.silver-=15;addRenown(10,'a skald\'s praise-poem');}},{t:'Send him on his way'}]));
