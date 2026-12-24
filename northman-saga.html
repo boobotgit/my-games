@@ -562,7 +562,7 @@ const S3D={
 const SD=SAGA_N===2?S2D:SAGA_N===3?S3D:null;
 'use strict';
 /* ================= NORTHMAN SAGA — DATA ================= */
-const BUILD='2026-12-24a';
+const BUILD='2026-12-24b';
 const SAVE_VERSION=1;
 const LON0=SD?SD.LON0:3,LON1=SD?SD.LON1:34,LAT0=SD?SD.LAT0:53.4,LAT1=SD?SD.LAT1:65.6;
 const KX=111*Math.cos((SD?SD.KLAT:59.5)*Math.PI/180),KY=111;
@@ -2012,9 +2012,9 @@ function siegeDaily(){for(const f of S.fleets.slice()){const sg=f.siege;if(!sg)c
   // sallies and relief
   if(rnd()<.035&&st.men>fleetMen(f)*.3){const lose=Math.max(1,Math.round(fleetMen(f)*(.02+rnd()*.04)));for(let i=0;i<lose;i++){const k=['hird','bondi','bow','berserk','cav'].filter(x=>f.men[x]>0);if(!k.length)break;let r=rnd()*k.reduce((a,x)=>a+f.men[x],0),kk=k[0];for(const x of k){r-=f.men[x];if(r<=0){kk=x;break;}}f.men[kk]--;}st.men=Math.max(3,st.men-Math.round(lose*(.8+rnd())));log(`The defenders of ${s.name} sally out by night and burn part of your camp. You lose ${lose} men; they lose more getting back in.`,'war');}
   if(st.own!=='ind'&&S.facs[st.own]&&days>8&&!sg.relief&&rnd()<.02){sg.relief=1;const men=Math.round(Math.max(30,facPower(st.own)*.25));setPaused(true);
-   queueEvent(()=>showEvent('A relief army',`Horns on the hills: ${facRuler(st.own)} has sent about ${men} men to break your siege of ${s.name}. They form up in the field between your camp and the woods.`,[
-    {t:'Meet them in the open field',cls:'red',sub:`You command the battle. Your strength ${Math.round(fleetPower(f))}, theirs about ${Math.round(men*.85)}.`,fn:reliefField(f,sg.id,st.own,men)(false)},
-    {t:'Let your captains fight it',sub:'The battle is fought quickly without you directing it.',fn:reliefField(f,sg.id,st.own,men)(true)},
+   queueEvent(()=>showEvent('A relief army',`Horns on the hills: ${facRuler(st.own)} has sent about ${men} men to break your siege of ${s.name}. ${men>FIELD_MIN?'They form up in the field between your camp and the woods.':'They are too few for a pitched battle and make straight for your camp.'}`,[
+    ...(men>FIELD_MIN?[{t:'Meet them in the open field',cls:'red',sub:`You command the battle. Your strength ${Math.round(fleetPower(f))}, theirs about ${Math.round(men*.85)}.`,fn:reliefField(f,sg.id,st.own,men)(false)}]:[]),
+    {t:men>FIELD_MIN?'Let your captains fight it':'Send your captains to drive them off',sub:men>FIELD_MIN?'The battle is fought quickly without you directing it.':`A quick fight. Your strength ${Math.round(fleetPower(f))}, theirs about ${Math.round(men*.85)}.`,fn:reliefField(f,sg.id,st.own,men)(true)},
     {t:'Lift the siege and take to the ships',fn:()=>{f.siege=null;sideDirty=true;}}]));continue;}
   // surrender
   const lt=hasP(leadOf(f),'landtaker')?1.2:1;
