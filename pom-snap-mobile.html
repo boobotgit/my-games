@@ -175,7 +175,7 @@ h2{font-size:24px;font-weight:850;margin-bottom:4px}
 <div id="flash"></div>
 <div id="rotate" class="hide"><div style="font-size:44px">📱</div>Turn your phone upright</div>
 
-<script src="lib/three-0.158.0.min.js" integrity="sha384-5UGTcMIxVUKFeJH0zOS3lqMAZNBG+fCXJbi3UglUq6ABO4MQJu6rxNa+MPP+qtwq" crossorigin="anonymous"></script>
+<script src="lib/three-0.187.0.min.js" integrity="sha384-//V8gWpnnD551oEt4dW9qgy9sRMknq1Ih5At08uNUD/lV/xvbY/uYE3FpnP11735" crossorigin="anonymous"></script>
 <script>
 (() => {
 'use strict';
@@ -345,12 +345,11 @@ function haptic() {
 
 // ───────────────────────── Three.js setup ─────────────────────────
 const canvas = $('#gl');
-const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
-renderer.useLegacyLights = true;
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, stencil: true, powerPreference: 'high-performance' });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setClearColor(0x000000, 0);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 const DPR = Math.min(window.devicePixelRatio || 1, 2);
 renderer.setPixelRatio(DPR);
 const scene = new THREE.Scene();
@@ -364,8 +363,8 @@ const U = {
   sky: { value: new THREE.Color(.5, .5, .54) },
   ground: { value: new THREE.Color(.32, .28, .26) },
 };
-const hemi = new THREE.HemisphereLight(0xffffff, 0x886655, .7); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffffff, .8);
+const hemi = new THREE.HemisphereLight(0xffffff, 0x886655, .7 * Math.PI); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, .8 * Math.PI);
 sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -.55, right: .55, top: .55, bottom: -.55, near: .1, far: 5 });
 sun.shadow.bias = -.002;
@@ -491,11 +490,12 @@ void main(){
 }`;
 const OUT_FS = `uniform vec3 uOCol; void main(){ gl_FragColor = vec4(uOCol, 1.0); }`;
 
+function fullCone(n) { const g = new THREE.ConeGeometry(1, 1, n, 1), side = new THREE.CylinderGeometry(1, 1, 1, n, 1).index.array; g.setIndex([...side.slice(0, n * 6), ...g.index.array.slice(-n * 3)]); return g; }
 function withTuft(g) { g.setAttribute('aTuft', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1)); return g; }
 const GEO = {
   sphere: withTuft(new THREE.SphereGeometry(1, 32, 24)),
   sphereLo: withTuft(new THREE.SphereGeometry(1, 20, 14)),
-  cone: withTuft(new THREE.ConeGeometry(1, 1, 18, 1)),
+  cone: withTuft(fullCone(18)),
 };
 // A sphere puffed out into rounded tufts, like a cartoon cloud. Normals are computed from the
 // displacement function itself, so the UV seam never shows a crease.
@@ -1737,9 +1737,9 @@ function portrait(p) {
   if (portraits[p.id]) return portraits[p.id];
   try {
     if (!PR) {
-      const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-      r.useLegacyLights = true; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setSize(160, 160, false); r.setClearColor(0, 0);
-      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xb0acb0, 0x665850, 1)); const dl = new THREE.DirectionalLight(0xccc8c0, .8); dl.position.set(.4, 1, .6); sc.add(dl);
+      const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, stencil: true, preserveDrawingBuffer: true });
+      r.outputColorSpace = THREE.LinearSRGBColorSpace; r.setSize(160, 160, false); r.setClearColor(0, 0);
+      const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xb0acb0, 0x665850, Math.PI)); const dl = new THREE.DirectionalLight(0xccc8c0, .8 * Math.PI); dl.position.set(.4, 1, .6); sc.add(dl);
       const cam = new THREE.PerspectiveCamera(30, 1, .05, 10); cam.position.set(.32, .24, .78); cam.lookAt(0, .14, 0);
       PR = { r, sc, cam };
     }
