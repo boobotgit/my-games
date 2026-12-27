@@ -459,7 +459,7 @@
       Proposals to you are waiting when your turn opens.</li>
       <li>Any treaty can be torn up early — but the betrayed power <b>hunts the betrayer for three years</b>,
       throwing everything at it, and every court remembers who broke their word.</li>
-      <li>Rivals never sign with whoever leads the world, hold only one treaty at a time, and break it when
+      <li>Rivals never sign with whoever leads the world, hold at most <b>one alliance and one pact</b> each, and break them when
       it pays. With only two powers left, every treaty lapses.</li>
     </ul>
 
@@ -2011,9 +2011,7 @@ function aiBestFortify(p){
    Everything here is stored as small integers (player slots and years), so
    it saves and validates like the rest of the board. */
 const TREATY_YEARS = [3, 6], VENDETTA_YEARS = 3, CALL_YEARS = 2;   // [pact, alliance]
-// Rivals hold one treaty each. With two they could all be at peace with one
-// another, which left the human as the only power anyone could attack.
-const RIVAL_TREATIES = 1;
+// A rival holds at most one treaty of each kind: one pact and one alliance.
 const TREATY_NAME = ['Non-Aggression Pact', 'Military Alliance'];
 const TREATY_SHORT = ['Pact', 'Allied'];
 // how readily each doctrine signs, and how readily it tears a treaty up
@@ -2119,14 +2117,14 @@ function sharesFoe(p, q){
   }
   return false;
 }
-// the treaties that would stand in the way of p signing with q
-const boundElsewhere = (p, q, freeing = -1) =>
-  treatiesOf(p).filter(t => partnerIn(t, p) !== q && partnerIn(t, p) !== freeing);
+// the treaty of this kind that p already holds with someone other than q, if any
+const boundElsewhere = (p, q, kind, freeing = -1) =>
+  treatiesOf(p).find(t => t.kind === kind && partnerIn(t, p) !== q && partnerIn(t, p) !== freeing);
 // What rival p makes of a treaty of `kind` with q. Above zero, it signs.
 // `freeing` is a partner p would be dropping to make room.
 function treatyWorth(p, q, kind, freeing = -1){
   if (p === q || !G.players[q].alive || feuding(p, q) || aliveCount() <= 2) return -99;
-  if (boundElsewhere(p, q, freeing).length >= RIVAL_TREATIES) return -99;
+  if (boundElsewhere(p, q, kind, freeing)) return -99;
   const b = borderStats(p, q);
   let v = b.touch ? b.threat * 0.5 - b.prey * 0.45 : -2;
   const lead = currentLeader();
@@ -2155,8 +2153,8 @@ function refusalReason(q, from, kind){
   if (currentLeader() === from) return `${Q} will not tie its hands while you lead the world.`;
   const bt = G.players[from].betrayed;
   if (bt && G.turn - bt < 8) return `${Q} remembers how you kept your last treaty.`;
-  const bound = boundElsewhere(q, from);
-  if (bound.length >= RIVAL_TREATIES) return `${Q} keeps one treaty at a time, and is bound to ${nameOf(partnerIn(bound[0], q))}.`;
+  const bound = boundElsewhere(q, from, kind);
+  if (bound) return `${Q} keeps only one ${TREATY_NAME[kind]} at a time, and has it with ${nameOf(partnerIn(bound, q))}.`;
   if (kind === 1 && !sharesFoe(q, from)) return `${Q} sees no common enemy to march against.`;
   return `${Q} sees more to gain from war with you than from peace.`;
 }
@@ -2205,6 +2203,8 @@ function propose(from, q, kind, against = -1){
   }
   const luck = Math.random() * 4 - 2;
   if (against >= 0){
+    const bound = boundElsewhere(q, from, 1, against);
+    if (bound) return `${Q} keeps only one ${TREATY_NAME[1]} at a time, and has it with ${nameOf(partnerIn(bound, q))}.`;
     const join = treatyWorth(q, from, 1, against);
     if (join > -12 && breakWorth(q, against) + join + 6 + luck > 4){
       const A = nameOf(against);
@@ -2293,7 +2293,7 @@ function processOffers(){
   if (o.kind < 2){
     const t = treatyOf(o.from, o.to);
     const valid = G.players[o.from].alive && !feuding(o.from, o.to) && aliveCount() > 2 && (!t || t.kind < o.kind);
-    const taken = G.players[o.from].ai && boundElsewhere(o.from, o.to).length >= RIVAL_TREATIES;
+    const taken = G.players[o.from].ai && boundElsewhere(o.from, o.to, o.kind);
     if (valid && taken) log(`<b>${F}</b> withdraws its proposal to <b>${nameOf(o.to)}</b>, having signed elsewhere.`);
     if (!valid || taken){ G.offers.splice(k, 1); return processOffers(); }
     $('#offTitle').textContent = TREATY_NAME[o.kind];
