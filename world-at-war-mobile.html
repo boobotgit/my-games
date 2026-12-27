@@ -481,7 +481,7 @@
     <h4>Dispatch Cards</h4>
     <p>Take at least one region <b>off a rival</b> in a turn and you draw a card. Sailing into an
     empty unclaimed sea is not a conquest and earns nothing. Three of a kind — or three different —
-    may be exchanged at muster for a swelling reward (4, 6, 8, 10, 12, 15, then +5 each), up to <b>50 armies from cards in one turn</b>.
+    may be exchanged at muster for a swelling reward (4, 6, 8, 10, 12, 15, then +5 each, up to <b>50 for a set</b>).
     Five cards in hand forces an exchange. If a card in the set shows ground you already hold,
     <b>2 extra armies</b> muster there at once. Break a power utterly and <b>its cards pass to you</b>.</p>
 
@@ -962,7 +962,7 @@ const PARCH='#ddcfab', SEA0='#8fb0c6';
 /* --------------------------------------------------------------- state --- */
 const G = {
   players:[], cur:0, phase:'reinforce', turn:1,
-  pendA:0, pendF:0, redeemed:0, fortifyUsed:false, busy:false, over:false,
+  pendA:0, pendF:0, fortifyUsed:false, busy:false, over:false,
   sel:null, targets:null, bombards:null,
   battle:null, pendingMove:null, fortSel:null,
   deck:[], discard:[], trades:0,
@@ -1123,7 +1123,6 @@ function startTurn(){
   const p = me();
   if (!p.alive){ nextPlayer(); return; }
   p.conquered = false;
-  G.redeemed = 0;
   diploTick();
   G.phase = 'reinforce';
   G.fortifyUsed = false;
@@ -1468,10 +1467,9 @@ function syncUI(){
     e.textContent = c.r ? `${R[c.r].name.slice(0,14)} · ${c.s[0]}` : 'WILD';
     cbox.appendChild(e);
   }
-  const set = isYou() && tradableSet(you);
+  const set = isYou() && findSet(you.cards);
   $('#btnTrade').disabled = !(set && G.phase==='reinforce');
-  $('#btnTrade').textContent = set ? `Exchange Set (+${tradeValue()})`
-    : isYou() && G.phase==='reinforce' && tradeValue() <= 0 ? `Limit of ${REDEEM_CAP} reached this turn` : 'Exchange Set';
+  $('#btnTrade').textContent = set ? `Exchange Set (+${tradeValue()})` : 'Exchange Set';
 
   // battle panel
   const bp = $('#battle');
@@ -1515,7 +1513,7 @@ function syncUI(){
 
   // buttons
   const yours = isYou() && !G.over;
-  const mustTrade = G.phase==='reinforce' && p.cards.length >= 5 && !!tradableSet(p);
+  const mustTrade = G.phase==='reinforce' && p.cards.length >= 5 && !!findSet(p.cards);
   $('#btnPhase').disabled = !yours || !!G.pendingMove || G.phase==='fortify' ||
       (G.phase==='reinforce' && (G.pendA>0 || G.pendF>0 || mustTrade));
   $('#btnEnd').disabled = !yours || !!G.pendingMove || G.phase==='reinforce';
@@ -1543,7 +1541,7 @@ function hintText(){
   if (G.battle) return 'Press <em>Engage</em> for one exchange, or <em>All Out</em> to press the attack.';
   if (G.phase==='reinforce'){
     // a required exchange comes first — it adds armies, and it blocks marching
-    if (me().cards.length >= 5 && tradableSet(me()))
+    if (me().cards.length >= 5 && findSet(me().cards))
       return 'Five dispatch cards in hand — you <em>must exchange a set</em> before you can march. Tap the gold button below.';
     if (G.pendA>0) return `Place <em>${G.pendA}</em> armies on your territories. <span style="color:#8d7c60">Tap again to add more.</span>`;
     if (G.pendF>0) return `Place <em>${G.pendF}</em> fleets in a sea you hold, or an <em>empty sea</em> touching your coast.`;
@@ -1572,15 +1570,13 @@ function hintText(){
 /* ------------------------------------------------------------- cards --- */
 // The price of a set climbs with every exchange anyone makes. Uncapped it
 // reached 200 late on, which swamped the map and ended in stalemate.
-// The limit covers everything a power redeems in one turn, not each set, because
-// a power that seizes a fallen rival's cards can hold several sets at once.
-const REDEEM_CAP = 50;
+// The limit is per set: a power that seizes a fallen rival's cards may still
+// cash in several sets in one turn.
+const SET_CAP = 50;
 function tradeValue(){
   const t = G.trades;
-  return Math.min(REDEEM_CAP - G.redeemed, t < 6 ? [4,6,8,10,12,15][t] : 15 + 5*(t-5));
+  return Math.min(SET_CAP, t < 6 ? [4,6,8,10,12,15][t] : 15 + 5*(t-5));
 }
-// the set p could cash in now: none once this turn's limit is spent
-const tradableSet = p => tradeValue() > 0 ? findSet(p.cards) : null;
 function isSet(a,b,c){
   const s=[a.s,b.s,c.s];
   if (s.some(x=>x==='Wild')) return true;
@@ -1594,8 +1590,8 @@ function findSet(cards){
   return null;
 }
 function doTrade(p){
-  const set = tradableSet(p); if (!set) return 0;
-  const val = tradeValue(); G.trades++; G.redeemed += val;
+  const set = findSet(p.cards); if (!set) return 0;
+  const val = tradeValue(); G.trades++;
   const taken = set.map(i=>p.cards[i]);
   G.discard.push(...taken);
   p.cards = p.cards.filter((_,i)=>!set.includes(i));
@@ -1853,7 +1849,7 @@ async function aiTurn(gen){
   const pause = async ms => { await sleep(ms * G.speed); if (G.gen !== gen) throw STALE; };
 
   // --- forced / opportunistic card trade
-  while (p.cards.length >= 5 || (tradableSet(p) && p.cards.length >= 3 && tradeValue() >= T.tradeFloor)){
+  while (p.cards.length >= 5 || (findSet(p.cards) && p.cards.length >= 3 && tradeValue() >= T.tradeFloor)){
     const n = doTrade(p); if (!n) break; G.pendA += n;
     if (p.cards.length < 3) break;
   }
@@ -2547,7 +2543,7 @@ function snapshot(){
   return {
     v: 1, diff: G.diff, turn: G.turn, cur: G.cur, you: G.you, phase: G.phase,
     pendA: G.pendA, pendF: G.pendF, fortifyUsed: G.fortifyUsed,
-    trades: G.trades, redeemed: G.redeemed, lastAggressor: G.lastAggressor,
+    trades: G.trades, lastAggressor: G.lastAggressor,
     dip: [G.treaties.map(t => [t.a, t.b, t.kind, t.since, t.until]),
           G.vendettas.map(v => [v.by, v.target, v.until]),
           G.calls.map(c => [c.by, c.target, c.until]),
@@ -2630,7 +2626,6 @@ function validate(d){
   if (!['reinforce','attack','fortify'].includes(d.phase)) return null;
   if (d.diff !== undefined && !DIFFICULTIES.some(x => x.id === d.diff)) return null;
   if (!isInt(d.pendA, 0, 999) || !isInt(d.pendF, 0, 999) || !isInt(d.trades, 0, 9999)) return null;
-  if (d.redeemed !== undefined && !isInt(d.redeemed, 0, REDEEM_CAP)) return null;
   if (!isInt(d.lastAggressor, -1, n-1)) return null;
   const dip = parseDip(d.dip, n); if (!dip) return null;
   if (!Array.isArray(d.owners) || d.owners.length !== REGIONS.length) return null;
@@ -2695,7 +2690,7 @@ function resumeGame(){
   G.players = players;
   G.turn = d.turn; G.cur = d.cur; G.you = d.you; G.phase = d.phase;
   G.pendA = d.pendA; G.pendF = d.pendF; G.fortifyUsed = !!d.fortifyUsed;
-  G.trades = d.trades; G.redeemed = d.redeemed || 0; G.lastAggressor = d.lastAggressor;
+  G.trades = d.trades; G.lastAggressor = d.lastAggressor;
   // saves from before difficulty existed resume as Officer — how they were being played
   G.diff = d.diff === undefined ? 'officer' : d.diff;
   G.deck = deck; G.discard = discard;
@@ -2771,7 +2766,7 @@ function isStandalone(){
 // Tap the title for a readout of exactly what this phone reports about its
 // screen — so a layout problem on a real device can be fixed from a
 // screenshot rather than guessed at.
-const BUILD = '2026-12-27 · v';
+const BUILD = '2026-12-27 · w';
 // Under an opaque status bar the page starts below it and the top inset is 0;
 // under a translucent one the page runs underneath it (inset ~59 on an island
 // iPhone). So the reported inset tells us which mode iOS actually applied.
@@ -3067,7 +3062,7 @@ syncUI = function(){
   // already looking — and flagged on the Cards tab — rather than living only
   // behind a tab they have no reason to open.
   const you = G.players[G.you];
-  const set = you && isYou() && tradableSet(you);
+  const set = you && isYou() && findSet(you.cards);
   const canTrade = !!set && isYou() && G.phase === 'reinforce' && !G.over;
   const forced = canTrade && you.cards.length >= 5;
   const q = $('#tradeQuick');
