@@ -202,7 +202,7 @@
   <div class="view" id="view-mobile">
     <div class="games-grid">
 
-      <a href="world-at-war-mobile.html?v=20261227z3" class="game-card">
+      <a href="world-at-war-mobile.html?v=20261227z4" class="game-card">
         <span class="badge badge-mobile">Touch Ready</span>
         <div class="game-icon">🗺️</div>
         <div class="game-title">World at War</div>
@@ -321,7 +321,7 @@
   <div class="view" id="view-desktop">
     <div class="games-grid">
 
-      <a href="world-at-war.html?v=20261227z3" class="game-card">
+      <a href="world-at-war.html?v=20261227z4" class="game-card">
         <span class="badge badge-desktop">Mouse</span>
         <div class="game-icon">🗺️</div>
         <div class="game-title">World at War</div>
@@ -450,5 +450,21 @@
     })();
   </script>
 
+  <!-- Shown only while an offline copy is stored: works even if the saved game is broken -->
+  <button id="dropOffline" hidden style="display:none;margin:18px auto 30px;padding:12px 18px;background:none;border:1px solid #4a5a80;border-radius:10px;color:#a8b4d0;font:inherit;font-size:13px;cursor:pointer">Remove offline copy of World at War</button>
+  <script>
+    (async () => {
+      const STORE = 'boobot-offline-v2', btn = document.getElementById('dropOffline');
+      if (!window.caches || !navigator.serviceWorker || !(await caches.has(STORE))) return;
+      btn.hidden = false; btn.style.display = 'block';
+      btn.onclick = async () => {
+        if (!confirm('Remove the offline copy of World at War? Without internet you will not be able to open the game or this page again until you are back online. Your campaign stays saved.')) return;
+        await caches.delete(STORE);
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) await reg.unregister();
+        btn.textContent = 'Offline copy removed'; btn.disabled = true;
+      };
+    })().catch(() => {});
+  </script>
 </body>
 </html>

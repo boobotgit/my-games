@@ -441,6 +441,15 @@
   <div id="ttlOffline" role="status"></div>
 </div>
 
+<!-- ---------- removing the offline copy with no internet ---------- -->
+<div class="ov" id="ovUnsave" style="z-index:130" hidden>
+  <div class="sheet" style="max-width:400px;text-align:center" role="alertdialog" aria-labelledby="unsTitle">
+    <h2 id="unsTitle">Are you sure?</h2>
+    <p style="margin:12px auto 18px;max-width:330px">You have no internet right now. If you remove the offline copy, you can play on until this page closes, but you will not be able to open the game again until you are back online. Your campaign stays saved.</p>
+    <div style="display:flex;gap:10px"><button class="btn gold" id="unsNo" style="flex:1">Keep It</button><button class="btn" id="unsYes" style="flex:1">Remove Anyway</button></div>
+  </div>
+</div>
+
 <!-- ---------- setup ---------- -->
 <div class="ov" id="ovSetup" hidden>
   <style>
@@ -3324,7 +3333,7 @@ function isStandalone(){
 // Tap the title for a readout of exactly what this phone reports about its
 // screen — so a layout problem on a real device can be fixed from a
 // screenshot rather than guessed at.
-const BUILD = '2026-12-27 · z3';
+const BUILD = '2026-12-27 · z4';
 // Under an opaque status bar the page starts below it and the top inset is 0;
 // under a translucent one the page runs underneath it (inset ~59 on an island
 // iPhone). So the reported inset tells us which mode iOS actually applied.
@@ -3685,14 +3694,20 @@ layout();
     btn.textContent = busy ? 'One moment…' : on ? 'Remove Offline Copy' : 'Save for Offline';
     note.textContent = msg || (on ? '✓ Ready to play offline' : '');
   };
-  const ask = async what => {
-    const reg = await sw.ready, ch = new MessageChannel();
-    return new Promise((ok, no) => {
+  const ask = async (what, patience) => {
+    const ch = new MessageChannel();
+    return new Promise(async (ok, no) => {
+      setTimeout(no, patience);
+      const reg = await sw.ready;
       ch.port1.onmessage = e => ok(e.data);
-      setTimeout(no, 60000);
       reg.active.postMessage({ask:what, game:PAGE}, [ch.port2]);
     });
   };
+  const sure = () => new Promise(done => {
+    const close = yes => { $('#ovUnsave').hidden = true; done(yes); };
+    $('#unsYes').onclick = () => close(true); $('#unsNo').onclick = () => close(false);
+    $('#ovUnsave').hidden = false;
+  });
   const dismiss = async () => { const reg = await sw.getRegistration(); if (reg) await reg.unregister(); };
   const has = async () => await caches.has(STORE) && !!(await (await caches.open(STORE)).match(new URL(PAGE, location.href).href));
   btn.onclick = async () => {
@@ -3702,10 +3717,15 @@ layout();
     try {
       if (!on){
         await sw.register('sw.js', {updateViaCache:'none'});
-        if (await ask('save') !== 'saved') msg = 'Could not download it. Check your connection and try again.';
-      } else if (await ask('remove') === 'removed'){
-        await dismiss(); msg = 'Offline copy removed. Your campaign is still saved.';
-      } else msg = 'No internet, so the copy was kept. Remove it once you are back online.';
+        if (await ask('save', 60000) !== 'saved') msg = 'Could not download it. Check your connection and try again.';
+      } else {
+        // a helper that is broken or silent counts as no internet: ask, then remove it regardless
+        const online = await ask('online', 9000).catch(() => false) === true;
+        if (online || await sure()){
+          await caches.delete(STORE); await dismiss();
+          msg = online ? 'Offline copy removed. Your campaign is still saved.' : 'Offline copy removed. Keep this page open to play on.';
+        } else msg = 'Offline copy kept.';
+      }
     } catch (e){ msg = 'That did not work. Check your connection and try again.'; }
     on = await has().catch(() => false);
     if (!on) await dismiss().catch(() => {});

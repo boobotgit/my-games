@@ -56,8 +56,9 @@ self.addEventListener('fetch', e => {
 });
 
 // The switch. 'save' downloads the newest game and arcade page, and answers
-// whether both are safely stored. 'remove' deletes everything, but only after
-// reaching the internet: deleted in mid-air, the game could not be opened again.
+// whether both are safely stored. 'online' answers whether this site can be
+// reached, so the page can warn before removing the only copy; the page itself
+// does the removing, so a fault in here can never stop it.
 self.addEventListener('message', e => {
   const port = e.ports[0], {ask, game} = e.data || {};
   if (!port) return;
@@ -68,11 +69,7 @@ self.addEventListener('message', e => {
     if (!ok && !(await kept(game))) await caches.delete(CACHE);
     port.postMessage(ok ? 'saved' : 'failed');
   })().catch(() => port.postMessage('failed')));
-  if (ask === 'remove') e.waitUntil((async () => {
-    const online = await Promise.race([
-      fetch(urlOf(HOME), {cache: 'no-store', credentials: 'omit'}).then(r => r.ok && !r.redirected, () => false),
-      new Promise(r => setTimeout(r, 8000, false))]);
-    if (online) await caches.delete(CACHE);
-    port.postMessage(online ? 'removed' : 'offline');
-  })().catch(() => port.postMessage('offline')));
+  if (ask === 'online') e.waitUntil(Promise.race([
+    fetch(urlOf(HOME), {cache: 'no-store', credentials: 'omit'}).then(r => r.ok && !r.redirected, () => false),
+    new Promise(r => setTimeout(r, 7000, false))]).then(yes => port.postMessage(yes)));
 });
