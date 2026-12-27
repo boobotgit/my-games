@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <!-- Opaque, not black-translucent: in translucent mode iOS 18 ran this page
@@ -313,6 +313,7 @@
   .ttl h2{margin:0; font-size:clamp(34px,8.6vmin,84px); letter-spacing:.16em; margin-right:-.16em; text-transform:uppercase; font-weight:600; line-height:1.1;
     color:#f3d98d; text-shadow:0 2px 0 #4a3210, 0 4px 22px rgba(0,0,0,.85)}
   .ttl p{margin:10px 0 0; font-size:clamp(13px,2.4vmin,20px); letter-spacing:.24em; text-transform:uppercase; color:#f0e4c8; text-shadow:0 1px 8px #000}
+  #ttlOffline{position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom,0px) + 9px); text-align:center; font-size:12px; letter-spacing:.06em; color:#e9d9b0; text-shadow:0 1px 5px #000}
   .ttlActs{display:flex; flex-direction:column; gap:10px; width:min(320px,82vw)}
   .ttlActs .btn{padding:15px 18px; font-size:15px; letter-spacing:.12em; text-transform:uppercase; text-decoration:none; text-align:center; box-shadow:0 4px 18px rgba(0,0,0,.5)}
   #ttlHome{padding:10px; font-size:12px; opacity:.92}
@@ -436,6 +437,7 @@
     <button class="btn gold" id="ttlNew">New Campaign</button>
     <a class="btn" id="ttlHome" href="index.html">&#8962; Home</a>
   </div>
+  <div id="ttlOffline" role="status"></div>
 </div>
 
 <!-- ---------- setup ---------- -->
@@ -3321,7 +3323,7 @@ function isStandalone(){
 // Tap the title for a readout of exactly what this phone reports about its
 // screen — so a layout problem on a real device can be fixed from a
 // screenshot rather than guessed at.
-const BUILD = '2026-12-27 · z';
+const BUILD = '2026-12-27 · z2';
 // Under an opaque status bar the page starts below it and the top inset is 0;
 // under a translucent one the page runs underneath it (inset ~59 on an island
 // iPhone). So the reported inset tells us which mode iOS actually applied.
@@ -3668,6 +3670,16 @@ $('#btnSpeed').onclick = function(){
 
 /* ---------- boot ---------- */
 layout();
+/* ---------- offline ---------- */
+// sw.js keeps a copy of this page on the device, so it opens with no internet.
+// Where there is no helper (a preview, an old browser) the game just plays online.
+if ('serviceWorker' in navigator)
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(() => navigator.serviceWorker.ready).then(reg => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = e => { if (e.data === true) $('#ttlOffline').textContent = '✓ Ready to play offline'; };
+    reg.active.postMessage('world-at-war-mobile.html', [ch.port2]);
+  }).catch(() => {});
+
 // Boot: the title page, over an interrupted campaign if there is a good save.
 // Nothing moves until the player chooses — a rival mid-turn waits too.
 const saved = resumeGame();
