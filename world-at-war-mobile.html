@@ -85,13 +85,13 @@
     padding:7px 14px; border-radius:4px; font-size:12px; display:none; z-index:8; pointer-events:none;
     max-width:92%; text-align:center;
   }
-  #sel{
-    position:absolute; left:8px; top:8px; z-index:6; max-width:72%; display:none; pointer-events:none;
-    background:rgba(20,15,10,.9); border:1px solid var(--gold-dim); border-radius:4px;
-    padding:5px 9px; font-size:11.5px; line-height:1.4;
-  }
+  /* what was last tapped: one fixed line in the top bar, so it never covers the
+     map and never changes the bar's height */
+  #sel{order:11; flex:1 0 100%; height:18px; line-height:18px; padding-left:2px; font-size:12px; color:#d8c9a6;
+       overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
   #sel b{color:var(--gold)}
-  #sel .sub{font-size:9.5px; letter-spacing:.1em; text-transform:uppercase; color:#a4977c}
+  #sel .dim{color:#8d7c60}
+  #sel .dot{display:inline-block; width:9px; height:9px; border-radius:50%; margin:0 4px 0 2px; border:1px solid rgba(255,255,255,.4)}
 
   /* ---------- bottom sheet ---------- */
   /* The sheet never takes more than half the screen; whatever doesn't fit
@@ -147,7 +147,8 @@
            padding-left:calc(var(--safeL) + 10px);
            padding-right:calc(var(--safeR) + 10px)}
     header h1{margin-right:0}
-    #turnInfo{order:0; flex:1 1 auto; padding-left:0}
+    #turnInfo{order:0; flex:0 0 auto; padding-left:0}
+    #sel{order:0; flex:1 1 0; min-width:0; padding-left:8px}
     #mapwrap{grid-column:1; grid-row:2; margin-left:var(--safeL)}
     #sheet{grid-column:2; grid-row:2; max-height:none; height:100%;
            border-top:0; border-left:2px solid var(--gold-dim);
@@ -338,6 +339,7 @@
     <a id="home" href="index.html">&#8962;</a>
     <h1>World at War</h1>
     <div id="turnInfo"></div>
+    <div id="sel"></div>
     <button class="btn icobtn" id="btnSpeed">1x</button>
     <button class="btn icobtn" id="btnHelp">?</button>
     <button class="btn icobtn" id="btnNew">&#10227;</button>
@@ -346,7 +348,6 @@
   <div id="mapwrap">
     <canvas id="cv"></canvas>
     <div id="tip"></div>
-    <div id="sel"></div>
     <div id="banner"></div>
     <div id="zoomers">
       <button class="btn" id="zIn">+</button>
@@ -558,7 +559,11 @@
       throwing everything at it, and every court remembers who broke their word.</li>
       <li>Every power, you included, may hold <b>one alliance and one pact</b> at a time.</li>
       <li>Under <b>Envoys</b> you can ask an ally to <b>attack a power that neither of you has a treaty with</b>. If it agrees it
-      hunts that power for two years. It refuses if it cannot reach them, or thinks them too strong. Allies may ask the same of you.</li>
+      hunts that power for two years. It refuses if it cannot reach them, or thinks them too strong.</li>
+      <li>Allies may ask the same of you. <b>Take any territory or sea from that power within two years</b> and your ally is readier to
+      renew the alliance when it ends. Stay out and it is less willing, most of all if you promised. The memory slowly fades.</li>
+      <li><b>Shared victory:</b> if only two powers are left and they are in a <b>Military Alliance</b> when the last other power falls,
+      they win together. To win alone, end the alliance first.</li>
       <li>Rivals never sign with whoever leads the world, and break treaties when
       it pays. With only two powers left, every treaty lapses.</li>
     </ul>
@@ -983,6 +988,13 @@ const cellReg = Array.from({length:MAP_H}, ()=>new Array(MAP_W).fill(null));
   }
 })();
 
+// Siberia was drawn right up to the east edge while Alaska had ten empty
+// columns to its west. The world is a cylinder, so turn it: the first columns
+// of ocean go round to the far side. No border changes, only where the sheet
+// is cut; the North and South Pacific now show at both edges.
+const TURN = 5;
+for (const row of cellReg) row.push(...row.splice(0, TURN));
+
 REGIONS.forEach(rg => rg.cells = []);
 for (let r=0;r<MAP_H;r++) for (let c=0;c<MAP_W;c++) R[cellReg[r][c]].cells.push([c,r]);
 
@@ -1008,15 +1020,34 @@ const ADJ = {};
 
 // label anchor + outline geometry
 for (const reg of REGIONS){
-  let sx=0, sy=0;
-  for (const [c,r] of reg.cells){ sx+=c; sy+=r; }
-  const ax=sx/reg.cells.length, ay=sy/reg.cells.length;
-  let best=reg.cells[0], bd=1e9;
-  for (const [c,r] of reg.cells){
-    const d=(c-ax)*(c-ax)+(r-ay)*(r-ay)*1.6;
-    if (d<bd){ bd=d; best=[c,r]; }
+  // a sea cut by the edge of the sheet has two pieces: the badge goes on the
+  // larger, and the smaller (cx2, cy2) just repeats the name
+  const left = new Set(reg.cells.map(([c,r]) => r*MAP_W+c)), pieces = [];
+  while (left.size){
+    const q = [left.values().next().value], piece = []; left.delete(q[0]);
+    while (q.length){
+      const k = q.pop(), c = k%MAP_W, r = (k-c)/MAP_W; piece.push([c,r]);
+      for (const [dc,dr] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nk = (r+dr)*MAP_W+c+dc;
+        if (c+dc>=0 && c+dc<MAP_W && left.delete(nk)) q.push(nk);
+      }
+    }
+    pieces.push(piece);
   }
-  reg.cx = best[0]+0.5; reg.cy = best[1]+0.5;
+  pieces.sort((a,b) => b.length-a.length);
+  const middle = cells => {
+    let sx=0, sy=0;
+    for (const [c,r] of cells){ sx+=c; sy+=r; }
+    const ax=sx/cells.length, ay=sy/cells.length;
+    let best=cells[0], bd=1e9;
+    for (const [c,r] of cells){
+      const d=(c-ax)*(c-ax)+(r-ay)*(r-ay)*1.6;
+      if (d<bd){ bd=d; best=[c,r]; }
+    }
+    return [best[0]+0.5, best[1]+0.5];
+  };
+  [reg.cx, reg.cy] = middle(pieces[0]);
+  if (reg.t==='S' && pieces[1] && pieces[1].length > 20) [reg.cx2, reg.cy2] = middle(pieces[1]);
   reg.outline = [];
 }
 const borderEdges = [];   // region against region
@@ -1138,7 +1169,7 @@ const G = {
   battle:null, pendingMove:null, fortSel:null,
   deck:[], discard:[], trades:0,
   speed:1, you:0,
-  treaties:[], vendettas:[], calls:[], offers:[], offeredBy:new Set(), dipWith:-1
+  treaties:[], vendettas:[], calls:[], offers:[], asks:[], favours:[], offeredBy:new Set(), dipWith:-1
 };
 const st = {};   // id -> {owner, units}
 
@@ -1174,7 +1205,7 @@ function newGame(nAI, facs){
   }
   G.gen = (G.gen || 0) + 1; G.busy = false;
   G.lastAggressor = -1;
-  G.treaties = []; G.vendettas = []; G.calls = []; G.offers = []; G.offeredBy = new Set();
+  G.treaties = []; G.vendettas = []; G.calls = []; G.offers = []; G.asks = []; G.favours = []; G.offeredBy = new Set();
   G.diff = setupDiff;
   G.you = 0; G.cur = 0; G.turn = 1; G.over=false; G.trades=0;
   G.deck = buildDeck(); G.discard = [];
@@ -1360,6 +1391,13 @@ function checkElimination(){
   const conqueror = alive.find(p => countLand(p.i) === LAND_IDS.length);
   // the war goes on while any human is still in it
   const humanLeft = G.players.some(q => !q.ai && q.alive);
+  // two allies who see off the last power between them share the world
+  if (changed && humanLeft && !conqueror && alive.length === 2 && allied(alive[0].i, alive[1].i)){
+    G.over = true;
+    const [w, ally] = alive[0].ai ? [alive[1], alive[0]] : alive;
+    showEnd(w, ally);
+    return changed;
+  }
   if (alive.length <= 1 || conqueror || !humanLeft){
     G.over = true;
     showEnd(conqueror || alive.sort((a,b)=>countLand(b.i)-countLand(a.i))[0]);
@@ -1473,7 +1511,7 @@ const RELIEF = [        // engraving, column, row, width in cells
   ['eng-mountains',55.5,9.6,3.8],['eng-forest',66.5,6.6,3.4],['eng-mountains',62,11.2,5],['eng-mountains',71.5,4.6,3.8],
   ['eng-dunes',46.5,16.6,5],['eng-dunes',55.8,15.6,3.6],['eng-forest',47.8,24.3,3.2],['eng-dunes',70.5,24.6,4.2],['eng-mountains',48,18.4,3]
 ];
-const SEA_ART = [['eng-compass',7,15.4,7.4],['eng-ship',38.7,20,4.4],['eng-serpent',18,25.6,8.6],['eng-whale',58.4,30.6,7],['eng-ship',4.6,28.8,4.6]];
+const SEA_ART = [['eng-compass',5.4,14.6,7],['eng-ship',33.7,20,4.4],['eng-serpent',14,25.6,8.6],['eng-whale',53.4,30.6,7],['eng-ship',4.4,28.8,4.6]];
 const LEAGUE = 5;       // cells between the ruled lines of latitude and longitude
 
 function paintLayer(){
@@ -1533,7 +1571,7 @@ function paintLayer(){
   }
   x.globalCompositeOperation = 'source-over';
   x.save(); x.clip(PATHS.allLand, 'evenodd');
-  for (const [n, c, r, w] of RELIEF) pic(n, c, r, w*1.25, .85);
+  for (const [n, c, r, w] of RELIEF) pic(n, c-TURN, r, w*1.25, .85);
   x.restore();
 
   // age: darker towards the edges of the sheet
@@ -1565,10 +1603,6 @@ function regionAtBoard(bx, by){
     const b = HIT_BADGES[i];
     if ((bx-b.x)*(bx-b.x) + (by-b.y)*(by-b.y) <= b.r*b.r) return b.id;
   }
-  for (let i=HIT_LABELS.length-1;i>=0;i--){      // last drawn is on top
-    const l = HIT_LABELS[i];
-    if (bx >= l.x && bx <= l.x+l.w && by >= l.y && by <= l.y+l.h) return l.id;
-  }
   const c = Math.floor(bx/SX), r = Math.floor(by/SY);
   if (c<0||r<0||c>=MAP_W||r>=MAP_H) return null;
   const near = new Set();
@@ -1576,8 +1610,16 @@ function regionAtBoard(bx, by){
   ctx.save(); ctx.setTransform(1,0,0,1,0,0);
   const hit = [...near].find(id => PATHS.region[id] && ctx.isPointInPath(PATHS.region[id], bx, by, 'evenodd'));
   ctx.restore();
-  if (hit) return hit;
-  return cellReg[r][c];
+  // A name or miniature can hang over the next territory. Between the ground
+  // under the finger and whatever is printed on it, the nearer badge wins:
+  // the word "France" means France, but New South Wales stays itself where
+  // the end of "New Holland" runs across it.
+  const ground = hit || cellReg[r][c];
+  const far = id => Math.hypot(bx - R[id].cx*SX, by - R[id].cy*SY);
+  let best = ground;
+  for (const l of HIT_LABELS)
+    if (bx >= l.x && bx <= l.x+l.w && by >= l.y && by <= l.y+l.h && far(l.id) < far(best)) best = l.id;
+  return best;
 }
 function render(){
   ctx.setTransform(DPR,0,0,DPR,0,0);
@@ -1622,7 +1664,27 @@ function render(){
   // these grow slower than the map does, so zooming in makes room for names
   const rad = Math.max(7/Math.pow(VIEW.z,.6), Math.min(SX,SY)*0.48);
   const fh  = Math.max(9/Math.pow(VIEW.z,.75), SX*0.62);
-  const labelY = reg => reg.cy*SY + rad + fh*0.55 + 1.1;
+  // a name too wide for its own ground is set on two lines
+  const nameBox = (reg, again, slide = 0) => {
+    ctx.font = `${reg.t==='S'?'italic ':''}${fh}px Georgia, serif`;
+    const cx = (again ? reg.cx2 : reg.cx) + slide, cy = again ? reg.cy2 : reg.cy;
+    const row = Math.min(MAP_H-1, Math.floor(cy)+(again?0:1)), at = Math.floor(cx - slide);
+    let a = at, b = at;
+    while (regAt(a-1,row)===reg.id) a--;
+    while (regAt(b+1,row)===reg.id) b++;
+    let lines = [reg.name];
+    const words = reg.name.split(' ');
+    if (words.length > 1 && ctx.measureText(reg.name).width > (b-a+1)*SX*.95){
+      let bestW = 1e9;
+      for (let i=1;i<words.length;i++){
+        const two = [words.slice(0,i).join(' '), words.slice(i).join(' ')];
+        const w = Math.max(...two.map(t => ctx.measureText(t).width));
+        if (w < bestW){ bestW = w; lines = two; }
+      }
+    }
+    const w = Math.max(...lines.map(t => ctx.measureText(t).width)) + 4/Math.pow(VIEW.z,.75), h = lines.length*fh*1.02 + 1/VIEW.z;
+    return {lines, w, h, x:cx*SX - w/2, y:again ? cy*SY - h/2 : cy*SY + rad + fh*.06 + .6/Math.pow(VIEW.z,.6), mid:cx*SX};
+  };
   const figures = SX*VIEW.z >= 8.5, figH = rad*4;
   const figure = reg => {
     const s = st[reg.id], im = figures && s.units > 0 && s.owner >= 0 && piece(pieceFor(reg, s.units), G.players[s.owner].color);
@@ -1643,29 +1705,29 @@ function render(){
     taken.push({x:reg.cx*SX-rad, y:reg.cy*SY-rad, w:rad*2, h:rad*2});
   for (const reg of REGIONS){ const f = figure(reg); if (f) taken.push({x:f.x+f.w*.2, y:f.y+f.h*.15, w:f.w*.6, h:f.h*.7}); }
 
-  const shown = new Set();
+  const shown = new Map();     // region -> how far its name slid to find room
   if (SX*VIEW.z >= 9){
     const order = REGIONS.slice().sort((a,b) =>
       (b.t==='L') - (a.t==='L') || b.cells.length - a.cells.length);
     for (const reg of order){
-      ctx.font = `${reg.t==='S'?'italic ':''}${fh}px Georgia, serif`;
-      const w = ctx.measureText(reg.name).width + 4, h = fh + 2;
-      const x = reg.cx*SX - w/2, y = labelY(reg) - h/2;
-      if (!clear(x,y,w,h)) continue;
-      taken.push({x,y,w,h}); shown.add(reg.id);
+      for (const slide of [0, .6, -.6, 1.2, -1.2]){
+        const b = nameBox(reg, false, slide);
+        if (!clear(b.x,b.y,b.w,b.h)) continue;
+        taken.push(b); shown.set(reg.id, slide); break;
+      }
     }
   }
   HIT_BADGES = []; HIT_LABELS = [];
-  const drawName = reg => {
-    ctx.font = `${reg.t==='S'?'italic ':''}${fh}px Georgia, serif`;
-    const w = ctx.measureText(reg.name).width + 4, h = fh + 2;
-    HIT_LABELS.push({id:reg.id, x:reg.cx*SX - w/2, y:labelY(reg) - h/2, w, h});
+  const drawName = (reg, again) => {
+    const b = nameBox(reg, again, again ? 0 : shown.get(reg.id));
+    if (!again) HIT_LABELS.push({id:reg.id, x:b.x, y:b.y, w:b.w, h:b.h});
     ctx.lineWidth = 3/Math.pow(VIEW.z,.75);
     ctx.strokeStyle = reg.t==='S' ? 'rgba(18,34,48,.6)' : 'rgba(250,244,228,.8)';
-    ctx.strokeText(reg.name, reg.cx*SX, labelY(reg));
+    b.lines.forEach((t,i) => ctx.strokeText(t, b.mid, b.y + fh*(.55+i*1.02)));
     ctx.fillStyle = reg.t==='S' ? 'rgba(232,244,252,.94)' : 'rgba(46,36,22,.96)';
-    ctx.fillText(reg.name, reg.cx*SX, labelY(reg));
+    b.lines.forEach((t,i) => ctx.fillText(t, b.mid, b.y + fh*(.55+i*1.02)));
   };
+  if (SX*VIEW.z >= 9) for (const reg of REGIONS) if (reg.cx2) drawName(reg, true);
   for (const reg of REGIONS) if (shown.has(reg.id)) drawName(reg);
 
   for (const reg of REGIONS.slice().sort((a,b) => a.cy - b.cy)){
@@ -1691,7 +1753,7 @@ function render(){
 
   // whatever the cursor is on always gets its name, crowded or not
   for (const id of [G.sel, G.fortSel, hoverId])
-    if (id && !shown.has(id)){ drawName(R[id]); shown.add(id); }
+    if (id && !shown.has(id)){ shown.set(id, 0); drawName(R[id]); }
 }
 
 function strokeRegion(id, color, w){
@@ -2435,6 +2497,7 @@ function breakTreaty(breaker, other){
   G.vendettas = G.vendettas.filter(v => !(v.by === other && v.target === breaker));
   G.vendettas.push({by:other, target:breaker, until:G.turn + VENDETTA_YEARS});
   G.players[breaker].betrayed = G.turn;
+  G.asks = G.asks.filter(a => !((a.by === breaker && a.of === other) || (a.by === other && a.of === breaker)));
   G.offers = G.offers.filter(o => !(o.kind < 2 && ((o.from === breaker && o.to === other) || (o.from === other && o.to === breaker))));
   log(`<span class="r"><b>${nameOf(breaker)}</b> tears up its ${TREATY_NAME[t.kind]} with <b>${nameOf(other)}</b> — who will hunt it until ${yearOf(G.turn + VENDETTA_YEARS)}.</span>`);
   if (!G.players[other].ai) G.offers.push({from:breaker, to:other, kind:2 + t.kind});   // tell them on their turn
@@ -2442,6 +2505,7 @@ function breakTreaty(breaker, other){
 
 // Taking ground from a power brings its allies into the war against the taker.
 function noteAggression(att, def){
+  if (att >= 0 && def >= 0) keepFaith(att, def);
   if (att < 0 || def < 0 || att === def || !G.treaties.length) return;
   for (const t of treatiesOf(def)){
     if (t.kind !== 1) continue;
@@ -2457,7 +2521,8 @@ function noteAggression(att, def){
 // Run at the start of every turn: lapse old treaties, end old feuds, drop the dead.
 function diploTick(){
   G.offeredBy = new Set();
-  if (!G.treaties.length && !G.vendettas.length && !G.calls.length && !G.offers.length) return;
+  if (!G.treaties.length && !G.vendettas.length && !G.calls.length && !G.offers.length && !G.asks.length) return;
+  judgeAsks();
   const n = aliveCount();
   for (const t of G.treaties.slice()){
     const dead = !G.players[t.a].alive || !G.players[t.b].alive;
@@ -2465,6 +2530,13 @@ function diploTick(){
     G.treaties.splice(G.treaties.indexOf(t), 1);
     if (!dead) log(`The ${TREATY_NAME[t.kind]} between <b>${nameOf(t.a)}</b> and <b>${nameOf(t.b)}</b> lapses` +
                    (n <= 2 ? ` — with two powers left, the war is to the end.` : `.`));
+    if (!dead && n > 2 && G.players[t.a].ai !== G.players[t.b].ai){
+      const r = G.players[t.a].ai ? t.a : t.b, h = partnerIn(t, r);
+      if (treatyWorth(r, h, t.kind) - (t.kind === 1 ? 6 : 0) + Math.random()*4 - 2 > 0 && !G.offers.some(o => o.from === r && o.to === h && o.kind < 2)){
+        G.offers.push({from:r, to:h, kind:t.kind});
+        log(`<b>${nameOf(r)}</b> asks <b>${nameOf(h)}</b> to renew it.`);
+      } else if (t.kind === 1 && favour(r, h) < 0) log(`<b>${nameOf(r)}</b> will not renew: <b>${nameOf(h)}</b> did not come when called.`);
+    }
   }
   const live = x => G.turn < x.until && G.players[x.by].alive && G.players[x.target].alive;
   G.vendettas = G.vendettas.filter(live);
@@ -2496,18 +2568,20 @@ const boundElsewhere = (p, q, kind, freeing = -1) =>
   treatiesOf(p).find(t => t.kind === kind && partnerIn(t, p) !== q && partnerIn(t, p) !== freeing);
 // What rival p makes of a treaty of `kind` with q. Above zero, it signs.
 // `freeing` is a partner p would be dropping to make room.
+const lastThree = () => aliveCount() === 3;
 function treatyWorth(p, q, kind, freeing = -1){
   if (p === q || !G.players[q].alive || feuding(p, q) || aliveCount() <= 2) return -99;
   if (boundElsewhere(p, q, kind, freeing) || boundElsewhere(q, p, kind)) return -99;
   const b = borderStats(p, q);
   let v = b.touch ? b.threat * 0.5 - b.prey * 0.45 : -2;
   const lead = currentLeader();
-  if (q === lead) v -= 30;                            // never tie its hands against the runaway power
+  if (q === lead) v -= kind === 1 && lastThree() ? 8 : 30;                            // never tie its hands against the runaway power
   else if (countLand(q) / LAND_IDS.length > 0.26) v -= 10;
   if (lead >= 0 && lead !== p && lead !== q) v += 6;  // stand together against whoever leads
   const bt = G.players[q].betrayed;
   if (bt && G.turn - bt < 8) v -= 14;                 // its word is worth little
   if (kind === 1) v += sharesFoe(p, q) ? 3 : -7;
+  v += favour(p, q) * (kind === 1 ? 1 : 0.5);         // who came when called
   return v + dipOf(p).sign;
 }
 // What rival p gains by tearing up its treaty with q right now — however
@@ -2516,19 +2590,21 @@ function breakWorth(p, q){
   const t = treatyOf(p, q); if (!t) return -99;
   const b = borderStats(p, q);
   let v = b.prey * 0.6 - b.threat * 0.5 - 8;           // 8: the vendetta that follows
-  if (q === currentLeader()) v += 20;
-  if (t.kind === 1) v -= 5;
+  if (q === currentLeader()) v += t.kind === 1 && lastThree() ? 6 : 20;
+  if (t.kind === 1) v -= 5 + (lastThree() ? 6 : 0);    // one war from a shared victory
+  v -= favour(p, q) * 0.5;
   return v * dipOf(p).treachery;
 }
 function refusalReason(q, from, kind){
   const Q = nameOf(q);
   if (aliveCount() <= 2) return `With two powers left, ${Q} will fight to the end.`;
   if (feuding(q, from)) return `${Q} has not forgiven the last broken treaty.`;
-  if (currentLeader() === from) return `${Q} will not tie its hands while you lead the world.`;
+  if (currentLeader() === from && !(kind === 1 && lastThree())) return `${Q} will not tie its hands while you lead the world.`;
   const bt = G.players[from].betrayed;
   if (bt && G.turn - bt < 8) return `${Q} remembers how you kept your last treaty.`;
   const bound = boundElsewhere(q, from, kind);
   if (bound) return `${Q} keeps only one ${TREATY_NAME[kind]} at a time, and has it with ${nameOf(partnerIn(bound, q))}.`;
+  if (kind === 1 && favour(q, from) < 0) return `${Q} remembers that you did not come when called.`;
   if (kind === 1 && !sharesFoe(q, from)) return `${Q} sees no common enemy to march against.`;
   return `${Q} sees more to gain from war with you than from peace.`;
 }
@@ -2599,6 +2675,46 @@ function propose(from, q, kind, against = -1){
   return refusalReason(q, from, kind);
 }
 
+/* ---- who came when called ---- */
+// `of` was asked by its ally `by` to attack `target` before `until`. Taking any
+// ground or sea from the target keeps faith. The answer is judged by deeds, so
+// refusing and then fighting anyway counts as help.
+function noteAsk(by, of, target, yes){
+  G.asks = G.asks.filter(a => !(a.by === by && a.of === of));
+  G.asks.push({by, of, target, yes, done:false, until:G.turn + CALL_YEARS});
+}
+const FAVOUR = {helped:12, refused:-8, failed:-14, most:24};
+// What `by` thinks of `of` for past help. It fades by a point a year.
+function favour(by, of){
+  const f = G.favours.find(f => f.by === by && f.of === of);
+  return f ? Math.sign(f.v) * Math.max(0, Math.abs(f.v) - (G.turn - f.at)) : 0;
+}
+function addFavour(by, of, n){
+  const v = Math.max(-FAVOUR.most, Math.min(FAVOUR.most, favour(by, of) + n));
+  G.favours = G.favours.filter(f => !(f.by === by && f.of === of));
+  G.favours.push({by, of, v, at:G.turn});
+}
+function keepFaith(att, def){
+  for (const a of G.asks){
+    if (a.done || a.of !== att || a.target !== def) continue;
+    a.done = true; addFavour(a.by, a.of, FAVOUR.helped);
+    log(`<b>${nameOf(a.by)}</b> will remember <b>${nameOf(att)}</b>'s help against <b>${nameOf(def)}</b>.`);
+    if (!G.players[att].ai) banner(`${nameOf(a.by)} will remember your help`, 2400);
+  }
+}
+function judgeAsks(){
+  G.asks = G.asks.filter(a => {
+    if (!G.players[a.by].alive || !G.players[a.of].alive || !G.players[a.target].alive) return false;
+    if (G.turn < a.until) return true;
+    if (!a.done){
+      addFavour(a.by, a.of, a.yes ? FAVOUR.failed : FAVOUR.refused);
+      log(a.yes ? `<b>${nameOf(a.of)}</b> promised <b>${nameOf(a.by)}</b> a war on <b>${nameOf(a.target)}</b> and never fought it.`
+                : `<b>${nameOf(a.by)}</b> notes that <b>${nameOf(a.of)}</b> stayed out of its war.`);
+    }
+    return false;
+  });
+}
+
 /* ---- asking an ally to go to war ---- */
 // powers that neither ally has a treaty with
 function warTargets(a, b){
@@ -2626,6 +2742,7 @@ function callToWar(p, x){
 }
 function joinWar(from, q, x){
   callToWar(q, x);
+  noteAsk(from, q, x, true);
   log(`<b>${nameOf(q)}</b> agrees to march against <b>${nameOf(x)}</b> at <b>${nameOf(from)}</b>'s request.`);
 }
 function askToAttack(from, q, x){
@@ -2646,8 +2763,9 @@ function askToAttack(from, q, x){
 // A rival asks its own ally, human or not, for help against its chosen enemy.
 function aiAskAlly(p){
   const t = treatiesOf(p).find(t => t.kind === 1);
-  if (!t || Math.random() < 0.6) return;
+  if (!t) return;
   const q = partnerIn(t, p);
+  if (Math.random() < (G.players[q].ai ? 0.6 : 0.4) || G.asks.some(a => a.by === p && a.of === q)) return;
   const foes = warTargets(p, q).filter(x => canReach(p, x) && canReach(q, x) && !hunts(q, x));
   if (!foes.length) return;
   const x = foes.sort((a, b) => warWorth(p, b) - warWorth(p, a))[0];
@@ -2682,6 +2800,13 @@ function renderDip(){
     const x = partnerIn(o, q); if (x === you) continue;
     lines.push(`${TREATY_SHORT[o.kind] === 'Allied' ? 'Allied with' : 'Pact with'} ${nameOf(x)} until ${yearOf(o.until)}.`);
   }
+  const fv = favour(q, you), due = G.asks.find(a => a.by === q && a.of === you);
+  if (due) lines.push(due.done ? `<span class="ok">You answered their call against ${nameOf(due.target)}.</span>`
+    : `They want you to take ground from ${nameOf(due.target)} before ${yearOf(due.until)}.`);
+  if (fv) lines.push(fv > 0 ? '<span class="ok">They value your past help, and are readier to sign with you.</span>'
+                            : '<span class="bad">You did not come when they called, and they are slower to sign with you.</span>');
+  const owed = G.asks.find(a => a.by === you && a.of === q);
+  if (owed) lines.push(owed.done ? `They have taken ground from ${nameOf(owed.target)}, as you asked.` : `They have agreed to attack ${nameOf(owed.target)} by ${yearOf(owed.until)}.`);
   if (G.players[q].betrayed && G.turn - G.players[q].betrayed < 8) lines.push(`Broke a treaty in ${yearOf(G.players[q].betrayed)}.`);
   $('#dipStatus').innerHTML = lines.join('<br>');
 
@@ -2754,7 +2879,7 @@ function processOffers(){
     const X = nameOf(o.target);
     $('#offTitle').textContent = 'A Call to War';
     $('#offSub').textContent = `— from your ally, ${F} —`;
-    $('#offBody').textContent = `${F} asks you to join an attack on ${X}. If you accept, ${F} turns its own armies on ${X} for ${CALL_YEARS} years. You still choose your own battles, and refusing costs you nothing.`;
+    $('#offBody').textContent = `${F} asks you to join an attack on ${X}. If you accept, ${F} turns its own armies on ${X} for ${CALL_YEARS} years. Take any territory or sea from ${X} before ${yearOf(G.turn + CALL_YEARS)} and ${F} will be readier to renew your alliance. Stay out of it and they will be less willing, more so if you promise and do not fight.`;
     $('#offNo').hidden = false; $('#offYes').textContent = 'Accept';
   } else {
     $('#offTitle').textContent = 'Betrayal';
@@ -2774,7 +2899,7 @@ function answerOffer(yes){
     else log(`<b>${nameOf(o.to)}</b> turns away <b>${nameOf(o.from)}</b>'s envoys.`);
   } else if (o && o.kind === 4){
     if (yes){ joinWar(o.from, o.to, o.target); callToWar(o.from, o.target); }
-    else log(`<b>${nameOf(o.to)}</b> declines to join <b>${nameOf(o.from)}</b>'s war on <b>${nameOf(o.target)}</b>.`);
+    else noteAsk(o.from, o.to, o.target, false), log(`<b>${nameOf(o.to)}</b> declines to join <b>${nameOf(o.from)}</b>'s war on <b>${nameOf(o.target)}</b>.`);
   }
   $('#ovOffer').hidden = true;
   render(); syncUI();
@@ -2802,16 +2927,19 @@ function treatyList(){
 }
 
 /* ============================== END SCREEN ============================== */
-function showEnd(w){
+function showEnd(w, ally){
   const you = G.players[G.you];
   const won = !!w && !w.ai && w.alive;
   const hs = hotseat();
   const lastStanding = G.players.filter(p=>p.alive).length <= 1;
   $('#endTitle').textContent = won ? 'Victory' : 'Defeat';
-  $('#endPic').className = 'scene tall ' + (won ? 'victory' : 'defeat');
+  if (ally) $('#endTitle').textContent = 'Shared Victory';
+  $('#endPic').className = 'scene tall ' + (ally ? 'alliance' : won ? 'victory' : 'defeat');
   $('#endSub').textContent = `— ${1804+G.turn} —`;
   $('#endBody').innerHTML =
-      !w ? 'The world is spent, and no power remains.'
+      ally ? `<b>${w.name}</b> and <b>${ally.name}</b> have seen off every other power and share the world as allies,
+             with <b>${countLand(w.i)}</b> and <b>${countLand(ally.i)}</b> territories.`
+    : !w ? 'The world is spent, and no power remains.'
     : won ? `<b>${w.name}</b>${hs ? ' (' + seatTag(w) + ')' : ''} stands master of the world, holding
              <b>${countLand(w.i)}</b> territories and <b>${countSea(w.i)}</b> seas.`
     : lastStanding ? `<b>${w.name}</b> stands alone as master of the world.`
@@ -2820,7 +2948,7 @@ function showEnd(w){
        <b>${countSea(w.i)}</b> seas.`;
   $('#ovEnd').hidden = false;
   clearSave();
-  log(`<b class="g">${w ? w.name+' carries the day.' : 'The campaign ends.'}</b>`);
+  log(`<b class="g">${ally ? w.name+' and '+ally.name+' share the victory.' : w ? w.name+' carries the day.' : 'The campaign ends.'}</b>`);
 }
 
 /* ============================== SETUP UI ================================ */
@@ -2963,7 +3091,9 @@ function snapshot(){
     dip: [G.treaties.map(t => [t.a, t.b, t.kind, t.since, t.until]),
           G.vendettas.map(v => [v.by, v.target, v.until]),
           G.calls.map(c => [c.by, c.target, c.until]),
-          G.offers.map(o => o.kind === 4 ? [o.from, o.to, 4, o.target] : [o.from, o.to, o.kind])],
+          G.offers.map(o => o.kind === 4 ? [o.from, o.to, 4, o.target] : [o.from, o.to, o.kind]),
+          G.asks.map(a => [a.by, a.of, a.target, a.yes ? 1 : 0, a.done ? 1 : 0, a.until]),
+          G.favours.map(f => [f.by, f.of, f.v, f.at])],
     players: G.players.map(p => ({
       fac: p.fac, ai: p.ai ? 1 : 0, alive: p.alive ? 1 : 0,
       conquered: p.conquered ? 1 : 0, betrayed: p.betrayed || 0,
@@ -3012,8 +3142,8 @@ function parseCard(pair, nPlayers){
 
 // treaties, feuds, calls to arms and pending proposals: tuples of player slots and years
 function parseDip(x, n){
-  if (x === undefined) return {treaties:[], vendettas:[], calls:[], offers:[]};   // older saves
-  if (!Array.isArray(x) || x.length !== 4 || !x.every(a => Array.isArray(a) && a.length <= 64)) return null;
+  if (x === undefined) return {treaties:[], vendettas:[], calls:[], offers:[], asks:[], favours:[]};   // older saves
+  if (!Array.isArray(x) || (x.length !== 4 && x.length !== 6) || !x.every(a => Array.isArray(a) && a.length <= 64)) return null;
   const rows = (arr, len, f) => {
     const out = [];
     for (const r of arr){
@@ -3033,9 +3163,14 @@ function parseDip(x, n){
   const wars = rows(asks, 4, ([from, to, kind, target]) =>
     pl(from) && pl(to) && pl(target) && from !== to && target !== from && target !== to && kind === 4 ? {from, to, kind, target} : null);
   const offers = plain && wars && [...plain, ...wars];
-  if (!treaties || !vendettas || !calls || !offers) return null;
+  const asks2 = rows(x[4] || [], 6, ([by, of, target, yes, done, until]) =>
+    pl(by) && pl(of) && pl(target) && by !== of && target !== by && target !== of && isInt(yes, 0, 1) && isInt(done, 0, 1) && yr(until)
+      ? {by, of, target, yes:!!yes, done:!!done, until} : null);
+  const favours = rows(x[5] || [], 4, ([by, of, v, at]) =>
+    pl(by) && pl(of) && by !== of && isInt(v, -FAVOUR.most, FAVOUR.most) && yr(at) ? {by, of, v, at} : null);
+  if (!treaties || !vendettas || !calls || !offers || !asks2 || !favours) return null;
   if (new Set(treaties.map(t => t.a + '-' + t.b)).size !== treaties.length) return null;
-  return {treaties, vendettas, calls, offers};
+  return {treaties, vendettas, calls, offers, asks:asks2, favours};
 }
 
 function validate(d){
@@ -3114,7 +3249,7 @@ function resumeGame(){
   // saves from before difficulty existed resume as Officer — how they were being played
   G.diff = d.diff === undefined ? 'officer' : d.diff;
   G.deck = deck; G.discard = discard;
-  G.treaties = dip.treaties; G.vendettas = dip.vendettas; G.calls = dip.calls; G.offers = dip.offers;
+  G.treaties = dip.treaties; G.vendettas = dip.vendettas; G.calls = dip.calls; G.offers = dip.offers; G.asks = dip.asks; G.favours = dip.favours;
   G.offeredBy = new Set(); G.dipWith = -1;
   G.over = false; G.busy = false;
   G.sel = null; G.targets = null; G.bombards = null;
@@ -3186,7 +3321,7 @@ function isStandalone(){
 // Tap the title for a readout of exactly what this phone reports about its
 // screen — so a layout problem on a real device can be fixed from a
 // screenshot rather than guessed at.
-const BUILD = '2026-12-27 · y';
+const BUILD = '2026-12-27 · z';
 // Under an opaque status bar the page starts below it and the top inset is 0;
 // under a translucent one the page runs underneath it (inset ~59 on an island
 // iPhone). So the reported inset tells us which mode iOS actually applied.
@@ -3303,7 +3438,7 @@ const TAPS = {start:0, end:0, click:0, rotations:0, last:'—'};   // diagnostic
     slider.value = Math.round(lo + f * (hi - lo));
     slider.dispatchEvent(new Event('input', {bubbles:true}));
   };
-  let pinchD0=1, pinchZ0=1, pinchCx=0, pinchCy=0;
+  let pinchD0=1, pinchZ0=1, pinchBx=0, pinchBy=0;
 
   const dist = (a,b) => Math.hypot(a.clientX-b.clientX, a.clientY-b.clientY);
   // things a finger can press; inputs (the troop slider) keep native handling
@@ -3327,19 +3462,29 @@ const TAPS = {start:0, end:0, click:0, rotations:0, last:'—'};   // diagnostic
   const describe = el => !el ? 'nothing' : (el.id ? '#'+el.id : el.tagName.toLowerCase() +
                     (el.className && typeof el.className === 'string' ? '.'+el.className.split(' ')[0] : ''));
 
+  // A pinch belongs to the map if either finger is on it, whatever the first
+  // finger was doing — it may have landed on a button, or both came down at once.
+  const midpoint = ts => {
+    const r = cv.getBoundingClientRect();
+    const [x, y] = toPage((ts[0].clientX + ts[1].clientX)/2, (ts[0].clientY + ts[1].clientY)/2);
+    return [x - r.left, y - r.top];
+  };
+  const canPinch = ts => mode !== 'slider' && (mode === 'pan' || mode === 'pinch' ||
+    [ts[0], ts[1]].some(t => tappableAt(t.clientX, t.clientY).el === cv));
+  const startPinch = ts => {
+    mode = 'pinch'; moved = true; startTap = null;
+    pinchD0 = Math.max(24, dist(ts[0], ts[1])); pinchZ0 = VIEW.z;
+    const [x, y] = midpoint(ts);
+    pinchBx = (x - VIEW.ox)/VIEW.z; pinchBy = (y - VIEW.oy)/VIEW.z;   // the spot on the board to hold on to
+  };
+  // Safari's own page zoom must not take the gesture first
+  for (const g of ['gesturestart','gesturechange']) document.addEventListener(g, e => e.preventDefault(), {passive:false});
+
   document.addEventListener('touchstart', e=>{
     TAPS.start++;
     const t = e.touches[0];
-    if (e.touches.length === 2 && (mode === 'pan' || mode === 'pinch')){
-      e.preventDefault();
-      mode='pinch'; moved=true;
-      pinchD0 = Math.max(1, dist(e.touches[0], e.touches[1]));
-      pinchZ0 = VIEW.z;
-      const r = cv.getBoundingClientRect();
-      const [mx, my] = toPage((e.touches[0].clientX + e.touches[1].clientX)/2,
-                              (e.touches[0].clientY + e.touches[1].clientY)/2);
-      pinchCx = mx - r.left;
-      pinchCy = my - r.top;
+    if (e.touches.length >= 2){
+      if (canPinch(e.touches)){ e.preventDefault(); startPinch(e.touches); }
       return;
     }
     if (e.touches.length !== 1) return;
@@ -3355,6 +3500,7 @@ const TAPS = {start:0, end:0, click:0, rotations:0, last:'—'};   // diagnostic
   }, {passive:false});
 
   document.addEventListener('touchmove', e=>{
+    if (e.touches.length >= 2 && mode !== 'pinch' && canPinch(e.touches)) startPinch(e.touches);   // a missed start
     if (mode === 'pan' && e.touches.length === 1){
       e.preventDefault();
       const dx = e.touches[0].clientX - sx0, dy = e.touches[0].clientY - sy0;
@@ -3364,10 +3510,12 @@ const TAPS = {start:0, end:0, click:0, rotations:0, last:'—'};   // diagnostic
         sx0 = e.touches[0].clientX; sy0 = e.touches[0].clientY;
         clampView(); render();
       }
-    } else if (mode === 'pinch' && e.touches.length === 2){
+    } else if (mode === 'pinch' && e.touches.length >= 2){
       e.preventDefault();
-      const z = pinchZ0 * (dist(e.touches[0], e.touches[1]) / pinchD0);
-      zoomAt(pinchCx, pinchCy, z);
+      const [x, y] = midpoint(e.touches);
+      VIEW.z = Math.max(VIEW.minZ, Math.min(VIEW.maxZ, pinchZ0 * dist(e.touches[0], e.touches[1]) / pinchD0));
+      VIEW.ox = x - pinchBx*VIEW.z; VIEW.oy = y - pinchBy*VIEW.z;
+      clampView(); render();
     } else if (mode === 'button' && e.touches.length === 1){
       const dx = e.touches[0].clientX - sx0, dy = e.touches[0].clientY - sy0;
       if (Math.hypot(dx,dy) > TAP_SLOP) moved = true;   // it became a scroll
@@ -3398,6 +3546,9 @@ const TAPS = {start:0, end:0, click:0, rotations:0, last:'—'};   // diagnostic
       }
     }
     if (mode === 'slider') e.preventDefault();
+    // one finger left of a pinch carries on as a drag; two of three start afresh
+    if (mode === 'pinch' && e.touches.length === 1){ mode = 'pan'; moved = true; sx0 = e.touches[0].clientX; sy0 = e.touches[0].clientY; }
+    else if (mode === 'pinch' && e.touches.length >= 2) startPinch(e.touches);
     if (!e.touches.length){ mode = null; startTap = null; slider = null; }
   }, {passive:false});
 
@@ -3406,18 +3557,15 @@ const TAPS = {start:0, end:0, click:0, rotations:0, last:'—'};   // diagnostic
 })();
 
 // The desktop shows a hover tooltip; a finger has no hover, so the last region
-// touched is named in a corner card instead.
-function showSelInfo(clientX, clientY){
+// touched is described on its own line in the top bar.
+let infoId = null;
+function showSelInfo(clientX, clientY){ infoId = cellFromEvent({clientX, clientY}); drawInfo(); }
+function drawInfo(){
   const box = $('#sel');
-  const id = cellFromEvent({clientX, clientY});
-  if (!id){ box.style.display='none'; return; }
-  const reg = R[id], s = st[id];
-  const own = s.owner<0 ? '<span style="color:#9b9b9b">Unclaimed</span>'
-            : `<span style="color:${G.players[s.owner].color}">${G.players[s.owner].name}</span>`;
-  box.innerHTML =
-    `<div class="sub">${GROUPS[reg.g].name}${reg.t==='S'?' · sea':''}</div>` +
-    `<b>${reg.name}</b> — ${own}<br>${s.units} ${reg.t==='S'?'fleet':'army'}${s.units===1?'':reg.t==='S'?'s':' units'}`;
-  box.style.display='block';
+  if (!infoId){ box.innerHTML = '<span class="dim">Tap a territory or sea to see who holds it</span>'; return; }
+  const reg = R[infoId], s = st[infoId], sea = reg.t==='S';
+  const own = s.owner<0 ? 'Unclaimed' : `<span class="dot" style="background:${G.players[s.owner].color}"></span>${G.players[s.owner].name}`;
+  box.innerHTML = `<b>${reg.name}</b> <span class="dim">${GROUPS[reg.g].name}</span> · ${own} · ${s.units} ${sea ? (s.units===1?'fleet':'fleets') : (s.units===1?'army':'armies')}`;
 }
 
 function zoomAt(px, py, z){
@@ -3465,6 +3613,7 @@ function showPane(id){
 const mobSync = syncUI;
 syncUI = function(){
   mobSync();
+  drawInfo();                    // the count moves as units are placed or lost
   if ((G.battle || G.pendingMove) && !$('#panePlay').classList.contains('on')) showPane('panePlay');
   const b = G.battle;
   if (b && b.d !== lastFocus){ lastFocus = b.d; focusOn(b.d); }
