@@ -481,7 +481,7 @@
     <h4>Dispatch Cards</h4>
     <p>Take at least one region <b>off a rival</b> in a turn and you draw a card. Sailing into an
     empty unclaimed sea is not a conquest and earns nothing. Three of a kind — or three different —
-    may be exchanged at muster for a swelling reward (4, 6, 8, 10, 12, 15, then +5 each).
+    may be exchanged at muster for a swelling reward (4, 6, 8, 10, 12, 15, then +5 each), up to <b>50 armies from cards in one turn</b>.
     Five cards in hand forces an exchange. If a card in the set shows ground you already hold,
     <b>2 extra armies</b> muster there at once. Break a power utterly and <b>its cards pass to you</b>.</p>
 
@@ -518,7 +518,7 @@
       Proposals to you are waiting when your turn opens.</li>
       <li>Any treaty can be torn up early — but the betrayed power <b>hunts the betrayer for three years</b>,
       throwing everything at it, and every court remembers who broke their word.</li>
-      <li>Rivals never sign with whoever leads the world, hold at most two treaties each, and break them when
+      <li>Rivals never sign with whoever leads the world, hold only one treaty at a time, and break it when
       it pays. With only two powers left, every treaty lapses.</li>
     </ul>
 
@@ -962,7 +962,7 @@ const PARCH='#ddcfab', SEA0='#8fb0c6';
 /* --------------------------------------------------------------- state --- */
 const G = {
   players:[], cur:0, phase:'reinforce', turn:1,
-  pendA:0, pendF:0, fortifyUsed:false, busy:false, over:false,
+  pendA:0, pendF:0, redeemed:0, fortifyUsed:false, busy:false, over:false,
   sel:null, targets:null, bombards:null,
   battle:null, pendingMove:null, fortSel:null,
   deck:[], discard:[], trades:0,
@@ -1123,6 +1123,7 @@ function startTurn(){
   const p = me();
   if (!p.alive){ nextPlayer(); return; }
   p.conquered = false;
+  G.redeemed = 0;
   diploTick();
   G.phase = 'reinforce';
   G.fortifyUsed = false;
@@ -1467,9 +1468,10 @@ function syncUI(){
     e.textContent = c.r ? `${R[c.r].name.slice(0,14)} · ${c.s[0]}` : 'WILD';
     cbox.appendChild(e);
   }
-  const set = findSet(you.cards);
-  $('#btnTrade').disabled = !(set && isYou() && G.phase==='reinforce');
-  $('#btnTrade').textContent = set ? `Exchange Set (+${tradeValue()})` : 'Exchange Set';
+  const set = isYou() && tradableSet(you);
+  $('#btnTrade').disabled = !(set && G.phase==='reinforce');
+  $('#btnTrade').textContent = set ? `Exchange Set (+${tradeValue()})`
+    : isYou() && G.phase==='reinforce' && tradeValue() <= 0 ? `Limit of ${REDEEM_CAP} reached this turn` : 'Exchange Set';
 
   // battle panel
   const bp = $('#battle');
@@ -1513,7 +1515,7 @@ function syncUI(){
 
   // buttons
   const yours = isYou() && !G.over;
-  const mustTrade = G.phase==='reinforce' && p.cards.length >= 5 && !!findSet(p.cards);
+  const mustTrade = G.phase==='reinforce' && p.cards.length >= 5 && !!tradableSet(p);
   $('#btnPhase').disabled = !yours || !!G.pendingMove || G.phase==='fortify' ||
       (G.phase==='reinforce' && (G.pendA>0 || G.pendF>0 || mustTrade));
   $('#btnEnd').disabled = !yours || !!G.pendingMove || G.phase==='reinforce';
@@ -1541,7 +1543,7 @@ function hintText(){
   if (G.battle) return 'Press <em>Engage</em> for one exchange, or <em>All Out</em> to press the attack.';
   if (G.phase==='reinforce'){
     // a required exchange comes first — it adds armies, and it blocks marching
-    if (me().cards.length >= 5 && findSet(me().cards))
+    if (me().cards.length >= 5 && tradableSet(me()))
       return 'Five dispatch cards in hand — you <em>must exchange a set</em> before you can march. Tap the gold button below.';
     if (G.pendA>0) return `Place <em>${G.pendA}</em> armies on your territories. <span style="color:#8d7c60">Tap again to add more.</span>`;
     if (G.pendF>0) return `Place <em>${G.pendF}</em> fleets in a sea you hold, or an <em>empty sea</em> touching your coast.`;
@@ -1568,10 +1570,17 @@ function hintText(){
 }
 
 /* ------------------------------------------------------------- cards --- */
+// The price of a set climbs with every exchange anyone makes. Uncapped it
+// reached 200 late on, which swamped the map and ended in stalemate.
+// The limit covers everything a power redeems in one turn, not each set, because
+// a power that seizes a fallen rival's cards can hold several sets at once.
+const REDEEM_CAP = 50;
 function tradeValue(){
   const t = G.trades;
-  return t < 6 ? [4,6,8,10,12,15][t] : 15 + 5*(t-5);
+  return Math.min(REDEEM_CAP - G.redeemed, t < 6 ? [4,6,8,10,12,15][t] : 15 + 5*(t-5));
 }
+// the set p could cash in now: none once this turn's limit is spent
+const tradableSet = p => tradeValue() > 0 ? findSet(p.cards) : null;
 function isSet(a,b,c){
   const s=[a.s,b.s,c.s];
   if (s.some(x=>x==='Wild')) return true;
@@ -1585,8 +1594,8 @@ function findSet(cards){
   return null;
 }
 function doTrade(p){
-  const set = findSet(p.cards); if (!set) return 0;
-  const val = tradeValue(); G.trades++;
+  const set = tradableSet(p); if (!set) return 0;
+  const val = tradeValue(); G.trades++; G.redeemed += val;
   const taken = set.map(i=>p.cards[i]);
   G.discard.push(...taken);
   p.cards = p.cards.filter((_,i)=>!set.includes(i));
@@ -1844,7 +1853,7 @@ async function aiTurn(gen){
   const pause = async ms => { await sleep(ms * G.speed); if (G.gen !== gen) throw STALE; };
 
   // --- forced / opportunistic card trade
-  while (p.cards.length >= 5 || (findSet(p.cards) && p.cards.length >= 3 && tradeValue() >= T.tradeFloor)){
+  while (p.cards.length >= 5 || (tradableSet(p) && p.cards.length >= 3 && tradeValue() >= T.tradeFloor)){
     const n = doTrade(p); if (!n) break; G.pendA += n;
     if (p.cards.length < 3) break;
   }
@@ -2053,6 +2062,9 @@ function aiBestFortify(p){
    Everything here is stored as small integers (player slots and years), so
    it saves and validates like the rest of the board. */
 const TREATY_YEARS = [3, 6], VENDETTA_YEARS = 3, CALL_YEARS = 2;   // [pact, alliance]
+// Rivals hold one treaty each. With two they could all be at peace with one
+// another, which left the human as the only power anyone could attack.
+const RIVAL_TREATIES = 1;
 const TREATY_NAME = ['Non-Aggression Pact', 'Military Alliance'];
 const TREATY_SHORT = ['Pact', 'Allied'];
 // how readily each doctrine signs, and how readily it tears a treaty up
@@ -2158,19 +2170,20 @@ function sharesFoe(p, q){
   }
   return false;
 }
+// the treaties that would stand in the way of p signing with q
+const boundElsewhere = (p, q, freeing = -1) =>
+  treatiesOf(p).filter(t => partnerIn(t, p) !== q && partnerIn(t, p) !== freeing);
 // What rival p makes of a treaty of `kind` with q. Above zero, it signs.
 // `freeing` is a partner p would be dropping to make room.
 function treatyWorth(p, q, kind, freeing = -1){
   if (p === q || !G.players[q].alive || feuding(p, q) || aliveCount() <= 2) return -99;
-  const held = treatiesOf(p).filter(t => partnerIn(t, p) !== q && partnerIn(t, p) !== freeing).length;
-  if (held >= 2) return -99;                          // a court can only juggle so many
+  if (boundElsewhere(p, q, freeing).length >= RIVAL_TREATIES) return -99;
   const b = borderStats(p, q);
   let v = b.touch ? b.threat * 0.5 - b.prey * 0.45 : -2;
   const lead = currentLeader();
   if (q === lead) v -= 30;                            // never tie its hands against the runaway power
   else if (countLand(q) / LAND_IDS.length > 0.26) v -= 10;
   if (lead >= 0 && lead !== p && lead !== q) v += 6;  // stand together against whoever leads
-  v -= held * 4;
   const bt = G.players[q].betrayed;
   if (bt && G.turn - bt < 8) v -= 14;                 // its word is worth little
   if (kind === 1) v += sharesFoe(p, q) ? 3 : -7;
@@ -2193,7 +2206,8 @@ function refusalReason(q, from, kind){
   if (currentLeader() === from) return `${Q} will not tie its hands while you lead the world.`;
   const bt = G.players[from].betrayed;
   if (bt && G.turn - bt < 8) return `${Q} remembers how you kept your last treaty.`;
-  if (treatiesOf(q).filter(t => partnerIn(t, q) !== from).length >= 2) return `${Q}'s diplomats are bound elsewhere.`;
+  const bound = boundElsewhere(q, from);
+  if (bound.length >= RIVAL_TREATIES) return `${Q} keeps one treaty at a time, and is bound to ${nameOf(partnerIn(bound[0], q))}.`;
   if (kind === 1 && !sharesFoe(q, from)) return `${Q} sees no common enemy to march against.`;
   return `${Q} sees more to gain from war with you than from peace.`;
 }
@@ -2330,7 +2344,9 @@ function processOffers(){
   if (o.kind < 2){
     const t = treatyOf(o.from, o.to);
     const valid = G.players[o.from].alive && !feuding(o.from, o.to) && aliveCount() > 2 && (!t || t.kind < o.kind);
-    if (!valid){ G.offers.splice(k, 1); return processOffers(); }
+    const taken = G.players[o.from].ai && boundElsewhere(o.from, o.to).length >= RIVAL_TREATIES;
+    if (valid && taken) log(`<b>${F}</b> withdraws its proposal to <b>${nameOf(o.to)}</b>, having signed elsewhere.`);
+    if (!valid || taken){ G.offers.splice(k, 1); return processOffers(); }
     $('#offTitle').textContent = TREATY_NAME[o.kind];
     $('#offSub').textContent = `— proposed by ${F} —`;
     $('#offBody').textContent = o.kind === 1
@@ -2531,7 +2547,7 @@ function snapshot(){
   return {
     v: 1, diff: G.diff, turn: G.turn, cur: G.cur, you: G.you, phase: G.phase,
     pendA: G.pendA, pendF: G.pendF, fortifyUsed: G.fortifyUsed,
-    trades: G.trades, lastAggressor: G.lastAggressor,
+    trades: G.trades, redeemed: G.redeemed, lastAggressor: G.lastAggressor,
     dip: [G.treaties.map(t => [t.a, t.b, t.kind, t.since, t.until]),
           G.vendettas.map(v => [v.by, v.target, v.until]),
           G.calls.map(c => [c.by, c.target, c.until]),
@@ -2614,6 +2630,7 @@ function validate(d){
   if (!['reinforce','attack','fortify'].includes(d.phase)) return null;
   if (d.diff !== undefined && !DIFFICULTIES.some(x => x.id === d.diff)) return null;
   if (!isInt(d.pendA, 0, 999) || !isInt(d.pendF, 0, 999) || !isInt(d.trades, 0, 9999)) return null;
+  if (d.redeemed !== undefined && !isInt(d.redeemed, 0, REDEEM_CAP)) return null;
   if (!isInt(d.lastAggressor, -1, n-1)) return null;
   const dip = parseDip(d.dip, n); if (!dip) return null;
   if (!Array.isArray(d.owners) || d.owners.length !== REGIONS.length) return null;
@@ -2623,7 +2640,7 @@ function validate(d){
   for (let i=0;i<n;i++){
     const p = d.players[i];
     if (!p || !isInt(p.fac, 0, FACTIONS.length-1)) return null;
-    if (!Array.isArray(p.cards) || p.cards.length > 20) return null;
+    if (!Array.isArray(p.cards) || p.cards.length > 60) return null;
     const pers = p.pers === null ? null : PERSONALITIES.find(x => x.id === p.pers);
     if (p.pers !== null && !pers) return null;
     if (p.betrayed !== undefined && !isInt(p.betrayed, 0, 9999)) return null;
@@ -2678,7 +2695,7 @@ function resumeGame(){
   G.players = players;
   G.turn = d.turn; G.cur = d.cur; G.you = d.you; G.phase = d.phase;
   G.pendA = d.pendA; G.pendF = d.pendF; G.fortifyUsed = !!d.fortifyUsed;
-  G.trades = d.trades; G.lastAggressor = d.lastAggressor;
+  G.trades = d.trades; G.redeemed = d.redeemed || 0; G.lastAggressor = d.lastAggressor;
   // saves from before difficulty existed resume as Officer — how they were being played
   G.diff = d.diff === undefined ? 'officer' : d.diff;
   G.deck = deck; G.discard = discard;
@@ -2754,7 +2771,7 @@ function isStandalone(){
 // Tap the title for a readout of exactly what this phone reports about its
 // screen — so a layout problem on a real device can be fixed from a
 // screenshot rather than guessed at.
-const BUILD = '2026-11-10 · u';
+const BUILD = '2026-12-27 · v';
 // Under an opaque status bar the page starts below it and the top inset is 0;
 // under a translucent one the page runs underneath it (inset ~59 on an island
 // iPhone). So the reported inset tells us which mode iOS actually applied.
@@ -3050,7 +3067,7 @@ syncUI = function(){
   // already looking — and flagged on the Cards tab — rather than living only
   // behind a tab they have no reason to open.
   const you = G.players[G.you];
-  const set = you && findSet(you.cards);
+  const set = you && isYou() && tradableSet(you);
   const canTrade = !!set && isYou() && G.phase === 'reinforce' && !G.over;
   const forced = canTrade && you.cards.length >= 5;
   const q = $('#tradeQuick');
