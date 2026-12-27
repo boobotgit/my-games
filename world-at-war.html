@@ -260,7 +260,7 @@
   .ttlActs{display:flex; flex-direction:column; gap:10px; width:min(320px,82vw)}
   .ttlActs .btn{padding:15px 18px; font-size:15px; letter-spacing:.12em; text-transform:uppercase; text-decoration:none; text-align:center; box-shadow:0 4px 18px rgba(0,0,0,.5)}
   #ttlHome{padding:10px; font-size:12px; opacity:.92}
-  @media (orientation:landscape) and (max-height:540px){ .ttlActs{flex-direction:row; width:auto} .ttlActs .btn{padding:11px 18px; font-size:12px} }
+  @media (orientation:landscape) and (max-height:540px){ .ttlActs{flex-flow:row wrap; justify-content:center; width:auto} .ttlActs .btn{padding:11px 18px; font-size:12px} }
   #ovSetup{background:linear-gradient(rgba(14,8,3,.5),rgba(14,8,3,.5)), var(--art-splash) center/cover no-repeat}
   .sheet{background:linear-gradient(rgba(233,214,170,.55),rgba(206,178,122,.6)), var(--art-paper) center/cover; }
   #mapwrap{background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0),rgba(0,0,0,.6)), var(--art-desk) center/cover}
@@ -379,6 +379,7 @@
     <button class="btn gold" id="ttlResume" hidden>Continue the Campaign</button>
     <button class="btn gold" id="ttlNew">New Campaign</button>
     <a class="btn" id="ttlHome" href="index.html">&#8962; Home</a>
+    <button class="btn" id="ttlSave" hidden></button>
   </div>
   <div id="ttlOffline" role="status"></div>
 </div>
@@ -3231,14 +3232,50 @@ REGIONS.forEach(r => st[r.id] = {owner:-1, units:0});
 G.players = [{i:0,fac:0,name:'—',color:'#888',ai:false,cards:[],alive:true,conquered:false}];
 layout();
 /* ---------- offline ---------- */
-// sw.js keeps a copy of this page on the device, so it opens with no internet.
-// Where there is no helper (a preview, an old browser) the game just plays online.
-if ('serviceWorker' in navigator)
-  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(() => navigator.serviceWorker.ready).then(reg => {
-    const ch = new MessageChannel();
-    ch.port1.onmessage = e => { if (e.data === true) $('#ttlOffline').textContent = '✓ Ready to play offline'; };
-    reg.active.postMessage('world-at-war.html', [ch.port2]);
+// A switch, off until the player turns it on: sw.js then keeps a copy of this
+// page and the arcade's on the device. Off again deletes both, and the helper.
+// Campaign saves are kept separately and are never touched by it.
+(() => {
+  const PAGE = 'world-at-war.html', STORE = 'boobot-offline-v2';
+  const btn = $('#ttlSave'), note = $('#ttlOffline'), sw = navigator.serviceWorker;
+  if (!sw || !window.caches) return;            // an old browser: no switch to show
+  let on = false, busy = false;
+  const show = msg => {
+    btn.hidden = false; btn.disabled = busy;
+    btn.textContent = busy ? 'One moment…' : on ? 'Remove Offline Copy' : 'Save for Offline';
+    note.textContent = msg || (on ? '✓ Ready to play offline' : '');
+  };
+  const ask = async what => {
+    const reg = await sw.ready, ch = new MessageChannel();
+    return new Promise((ok, no) => {
+      ch.port1.onmessage = e => ok(e.data);
+      setTimeout(no, 60000);
+      reg.active.postMessage({ask:what, game:PAGE}, [ch.port2]);
+    });
+  };
+  const dismiss = async () => { const reg = await sw.getRegistration(); if (reg) await reg.unregister(); };
+  const has = async () => await caches.has(STORE) && !!(await (await caches.open(STORE)).match(new URL(PAGE, location.href).href));
+  btn.onclick = async () => {
+    if (busy) return;
+    busy = true; show(on ? 'Removing…' : 'Downloading the latest version…');
+    let msg = '';
+    try {
+      if (!on){
+        await sw.register('sw.js', {updateViaCache:'none'});
+        if (await ask('save') !== 'saved') msg = 'Could not download it. Check your connection and try again.';
+      } else if (await ask('remove') === 'removed'){
+        await dismiss(); msg = 'Offline copy removed. Your campaign is still saved.';
+      } else msg = 'No internet, so the copy was kept. Remove it once you are back online.';
+    } catch (e){ msg = 'That did not work. Check your connection and try again.'; }
+    on = await has().catch(() => false);
+    if (!on) await dismiss().catch(() => {});
+    busy = false; show(msg);
+  };
+  has().then(async h => {
+    on = h; show();
+    if (!on){ await caches.delete('boobot-offline-v1'); await dismiss(); }   // the first version saved itself unasked
   }).catch(() => {});
+})();
 
 // Boot: the title page, over an interrupted campaign if there is a good save.
 // Nothing moves until the player chooses — a rival mid-turn waits too.
