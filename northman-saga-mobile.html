@@ -433,7 +433,7 @@ const S2D={
  },
  UT_ADD:{nomad:{n:'Horse archers',atk:.6,def:.55,spd:62,mor:55,rng:150,shot:.55,col:'#a8743a',d:'Steppe riders who shoot from the saddle. The fastest warriors of all: they ride close, loose their arrows and are gone before slow men can reach them, but they are weak if caught. You can raise them at a hall in a conquered city of the steppe. Ability: volley.'}},
  FRANK_NAME:{n:'Horsemen',d:'Heavy cavalry of the Khazars and the Romans: lance, mail and a big horse. They ride down bowmen and bondi, but braced spears stop them.'},
- ARMY:{kha:{frank:.25,nomad:.4,levy:.35},pech:{frank:.15,nomad:.7,levy:.15},mag:{frank:.15,nomad:.65,levy:.2},byz:{guard:.5,archer:.25,frank:.1,levy:.15},cas:{guard:.4,archer:.3,levy:.3},dbul:{guard:.35,frank:.15,archer:.2,levy:.3}},
+ ARMY:{kha:{frank:.25,nomad:.4,levy:.35},bul:{guard:.25,frank:.15,nomad:.25,levy:.35},pech:{frank:.15,nomad:.7,levy:.15},mag:{frank:.15,nomad:.65,levy:.2},byz:{guard:.5,archer:.25,frank:.1,levy:.15},cas:{guard:.4,archer:.3,levy:.3},dbul:{guard:.35,frank:.15,archer:.2,levy:.3}},
 };
 
 /* ================= SAGA III — THE GREAT HEATHEN ARMY (793–878) ================= */
@@ -662,7 +662,7 @@ const S3D={
 const SD=SAGA_N===2?S2D:SAGA_N===3?S3D:null;
 'use strict';
 /* ================= NORTHMAN SAGA — DATA ================= */
-const BUILD='2026-12-27b';
+const BUILD='2026-12-27c';
 const SAVE_VERSION=1;
 const LON0=SD?SD.LON0:3,LON1=SD?SD.LON1:34,LAT0=SD?SD.LAT0:53.4,LAT1=SD?SD.LAT1:65.6;
 const KX=111*Math.cos((SD?SD.KLAT:59.5)*Math.PI/180),KY=111;
