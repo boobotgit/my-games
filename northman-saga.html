@@ -711,7 +711,7 @@ const S4D={
 const SD=SAGA_N===2?S2D:SAGA_N===3?S3D:SAGA_N===4?S4D:null;
 'use strict';
 /* ================= NORTHMAN SAGA — DATA ================= */
-const BUILD='2027-01-01b';
+const BUILD='2027-01-01c';
 const SAVE_VERSION=1;
 const LON0=SD?SD.LON0:3,LON1=SD?SD.LON1:34,LAT0=SD?SD.LAT0:53.4,LAT1=SD?SD.LAT1:65.6;
 const KX=111*Math.cos((SD?SD.KLAT:59.5)*Math.PI/180),KY=111;
@@ -1246,7 +1246,7 @@ function dayTick(){
  const up=totalMen('hird')*UPKEEP.hird+totalMen('bow')*UPKEEP.bow+totalMen('berserk')*UPKEEP.berserk+totalMen('cav')*UPKEEP.cav+totalMen('nomad')*UPKEEP.nomad;S.res.silver-=up;
  if(S.res.silver<0){S.res.silver=0;S.loyalty-=.6;if(d%15===0)log('Your hird grumbles: there is no silver left for rings and gifts.','war');}
  if(S.res.food<0){S.res.food=0;const lost=rnd()<S.pop*.0025?1:0;S.pop=Math.max(5,S.pop-lost);S.loyalty-=.5;if(d%7===0){log('Hunger stalks your hall. Folk are leaving or dying.','war');toast('Your people are starving! Raid, trade or buy grain.');}}
- else if(S.res.food>mouths()*4&&folkN()<popCap())S.pop+=Math.min(popCap()-folkN(),popGrowth()+(rnd()<.05*popTownMult()?1:0));
+ else if(S.res.food>mouths()*4&&folkN()<popCap()-tReserve())S.pop+=Math.min(popCap()-folkN(),popGrowth()+(rnd()<.05*popTownMult()?1:0));
  if(folkN()>popCap())S.pop=Math.max(5,S.pop-(folkN()-popCap())*.01);
  if(rulerAt()===S.home)S.homeT=S.t;
  if(S.res.silver>0&&S.res.food>0)S.loyalty+=(58-S.loyalty)*.004;
@@ -2854,7 +2854,7 @@ const tTarget=()=>clamp(50+tReasons().reduce((a,r)=>a+r[1],0),0,100);
 const tMood=()=>S.tcon>=70?'content':S.tcon>=45?'settled':S.tcon>=35?'uneasy':S.tcon>=20?'resentful':'close to rising';
 const homeGuard=()=>S.hird+S.bow+S.berserk+(S.cav||0)+(S.nomad||0)+S.fleets.filter(f=>f.at===S.home).reduce((a,f)=>a+fleetMen(f),0);
 let tExtra=0;// an extra day of building work done today
-function thrallDaily(){tFix();S.tacc+=tOn('build')/30*tMult();tExtra=S.tacc>=1?1:0;S.tacc-=tExtra;if(!S.thralls){tFeel((50-S.tcon)*.015);return;}
+function thrallDaily(){tFix();if(S.tdue)thrallBatch();S.tacc+=tOn('build')/30*tMult();tExtra=S.tacc>=1?1:0;S.tacc-=tExtra;if(!S.thralls){tFeel((50-S.tcon)*.015);return;}
  S.res.timber+=tOn('wood')*.05*tMult();S.res.iron+=tOn('iron')*.008*tMult();S.res.silver+=tOn('weave')*.02*tMult();tFeel((tTarget()-S.tcon)*.015);
  if(S.tcon>=30)S.twarn=0;
  if(S.tcon<20&&S.thralls>=20&&!S.twarn){S.twarn=S.t;queueEvent(()=>showEvent('Murmurs among the thralls','Your steward has found tools hidden under the straw, and talk stops when he comes near. If nothing changes there may be trouble, most likely while your warriors are away.',[
@@ -2874,7 +2874,7 @@ const homeRoom=()=>Math.max(0,Math.floor(popCap()-folkN()));
 const freeRoom=()=>homeRoom()+settleSpots().reduce((a,id)=>a+farmRoom(id),0);
 // no more than a fifth go free in any one year, the longest-serving first, and only as many as there are farms for
 const tQuota=()=>Math.max(4,Math.ceil(S.thralls*.2));
-function freeThralls(n,earned){tFix();n=Math.min(n,S.thralls);if(n<=0)return;tServed(n);S.thralls-=n;tFix();tFeel(earned?3:n*.6);addRenown(clamp(Math.round(n*.6),1,10),'freeing thralls');const sp=settleSpots();S.pop+=n;log(`${n} thralls drink their freedom ale and are free folk now.`,'good');
+function freeThralls(n,earned){tFix();n=Math.min(n,S.thralls);if(n<=0)return;tServed(n);S.thralls-=n;S.tdue=Math.max(0,(S.tdue||0)-n);tFix();tFeel(earned?3:n*.6);addRenown(clamp(Math.round(n*.6),1,10),'freeing thralls');const sp=settleSpots();S.pop+=n;log(`${n} thralls drink their freedom ale and are free folk now.`,'good');
  if(!sp.length){toast(`${n} freed thralls join your free folk.`);return;}
  queueEvent(()=>{FRE={n,all:n,earned};showModal(freeHTML());});}
 // settle the freed wherever you like, a few here and a few there, until all have a home
@@ -2885,19 +2885,26 @@ function freeHTML(){const pic=evPic('Freedom ale'),n=FRE.n,over=Math.ceil(folkN(
  ${L.map(id=>{const r=Math.min(n,farmRoom(id));return`<div class="cityrow"><div><b>${esc(SET[id].name)}</b><div class="small">${S.sets[id].bon||0} of your farmers, room for ${bonCap(id)}</div></div><div class="row">${[1,5].filter(k=>k<r).map(k=>`<button class="sm" data-act="frset" data-arg="${id}:${k}">Settle ${k}</button>`).join('')}<button class="sm gold" data-act="frset" data-arg="${id}:${r}">Settle ${r}${r===n?' (all)':' (full)'}</button></div></div>`;}).join('')||'<p><i>All your holdings are full.</i></p>'}
  <div class="row" style="margin-top:12px"><button class="big alt" data-act="close">${n===1?'The last one stays':`The other ${n} stay`} at home</button></div>`;}
 ACT.frset=a=>{const[id,k0]=a.split(':');if(!FRE||!SET[id]||!settleSpots().includes(id))return;const k=Math.min(Math.floor(+k0)||0,FRE.n,farmRoom(id),Math.max(0,Math.floor(S.pop-5)));if(k<=0)return;S.pop-=k;S.sets[id].bon=(S.sets[id].bon||0)+k;FRE.n-=k;log(`${k} freed ${k===1?'thrall takes a farm':'thralls take farms'} at ${SET[id].name}.`,'good');sideDirty=true;if(FRE.n<=0){FRE=null;closeModal();toast('Every freed thrall has a farm.');return;}$('mbox').innerHTML=freeHTML();};
-function thrallFreedom(){if(!S.tfree)return;tFix();const e=tEarned();if(!e)return;const room=freeRoom(),n=Math.min(e,tQuota(),room);if(n>0)freeThralls(n,true);else log(`${e} thralls have earned their freedom, but there is no farm for them yet. Enlarge your hall or take more land, and they go free next Winter Nights.`,'war');}
+// S.tdue: thralls whose turn has come but who still wait for a place to live. They go free in batches,
+// a month or more apart, as soon as a block of room opens (a bigger hall, a new hall abroad, new land).
+function thrallFreedom(){if(!S.tfree)return;tFix();const e=tEarned();S.tdue=Math.min(e,(S.tdue||0)+tQuota());if(!S.tdue)return;S.tnext=0;
+ if(!thrallBatch())log(`${S.tdue} thralls are due their freedom, but there is no room for them yet. They go free as soon as there is: enlarge your hall, raise a hall abroad or take more land.`,'war');}
+function thrallBatch(){if(!S.tfree){S.tdue=0;return false;}S.tdue=Math.min(S.tdue||0,tEarned());if(!S.tdue||S.t<(S.tnext||0))return false;
+ const n=Math.min(S.tdue,tQuota(),freeRoom());if(n<Math.min(4,S.tdue))return false;S.tnext=S.t+30;freeThralls(n,true);return true;}
+// room at home kept for those who have earned their freedom, so that newborn folk do not fill it first
+const tReserve=()=>{if(!S.tfree||!S.thralls)return 0;const w=Math.min(tEarned(),Math.max(S.tdue||0,tQuota()));return w?Math.max(0,w-settleSpots().reduce((t,id)=>t+farmRoom(id),0)):0;};
 ACT.freethralls=()=>{if(S.thralls<5||freeRoom()<5)return;const ret=modalOpen&&!!$('hallbox');freeThralls(5,false);if(ret)rerenderHall();};
 ACT.tjob=a=>{const[k,n0]=a.split(':');if(k==='field'||!own(S.tj,k))return;const n=+n0;S.tj[k]=clamp(S.tj[k]+(n>0?Math.min(n,tIn('field'),Math.max(0,TJOB[k].room()-S.tj[k])):n),0,S.thralls);tFix();rerenderHall();};
 ACT.tcare=k=>{if(!own(TCARE,k))return;S.tcare=k;rerenderHall();};
 ACT.tfree=()=>{S.tfree=!S.tfree;if(!S.tfree&&S.thralls){tFeel(-10);log('You take back the promise of freedom. Your thralls do not forget it.','war');}rerenderHall();};
 ACT.tsell=()=>{if(S.thralls<5)return;S.thralls-=5;S.res.silver+=5*THRALL_PRICE;tFeel(-6);tFix();log(`You sell 5 thralls to passing traders for ${5*THRALL_PRICE} silver. The others take it hard.`);rerenderHall();};
-function thrallsHTML(){tFix();const T=S.thralls,tg=Math.round(tTarget()),c=Math.round(S.tcon),R=tReasons(),e=tEarned(),m=tMult();
+function thrallsHTML(){tFix();if(!S.thralls)return`<h3>Your thralls: 0/${thrallCap()}</h3><p class="small">You have no thralls. Captives you bring home from raids are put to work here: in the fields, cutting wood, digging iron, building or weaving sailcloth. You can also sell or ransom captives instead.</p>`;const T=S.thralls,tg=Math.round(tTarget()),c=Math.round(S.tcon),R=tReasons(),e=tEarned(),m=tMult();
  const out={field:`about ${Math.round(fieldThrallFood())} food at harvest`,wood:`${(tOn('wood')*.05*m).toFixed(2)} timber a day`,iron:`${(tOn('iron')*.008*m).toFixed(2)} iron a day`,build:`building ${Math.round(tOn('build')/30*m*100)}% faster`,weave:`new ships ${Math.round(weaveCut()*100)}% cheaper, ${(tOn('weave')*.02*m).toFixed(2)} silver a day`};
  return`<h3>Your thralls: ${T}/${thrallCap()}</h3><div class="small">Contentment <b>${c}</b> of 100: ${tMood()}${T?`, ${tg>c+1?'rising':tg<c-1?'falling':'steady'}${Math.abs(tg-c)>1?' toward '+tg:''}`:''}</div><div class="bar"><i style="width:${c}%;background:${c<35?'#9b2a1a':'#3f6b2e'}"></i></div>
  <p class="small">${R.length?'What they feel: '+R.map(r=>`${esc(r[0])} ${r[1]>0?'+':'−'}${Math.abs(r[1])}`).join(', ')+'. ':''}Content thralls work better (now ${Math.round(m*100)}%). Below 35 some may run away. A rising can only come below 20, after a warning, and when few warriors are at home.</p>
  <h3>Work</h3>${Object.keys(TJOB).map(k=>{const J=TJOB[k],n=tIn(k),r=J.room();return`<div class="cityrow"><div><b>${J.n}</b><div class="small">${esc(J.d)}</div></div><div>${k==='field'?`<b>${n}</b> <span class="small">(everyone without another job)</span>`:`<span class="stepper"><button class="sm alt" data-act="tjob" data-arg="${k}:-5">−5</button><button class="sm alt" data-act="tjob" data-arg="${k}:-1">−</button><b>${n}</b><button class="sm alt" data-act="tjob" data-arg="${k}:1">+</button><button class="sm alt" data-act="tjob" data-arg="${k}:5">+5</button></span>`} <span class="small">work for ${r}</span><div class="small">${out[k]}${n>r?` · <b>${n-r} have nothing to do</b>`:''}</div></div></div>`;}).join('')}
  <h3>Rations</h3><div class="row">${Object.keys(TCARE).map(k=>`<button class="${S.tcare===k?'gold':'alt'}" data-act="tcare" data-arg="${k}">${TCARE[k].n}</button>`).join('')}</div><p class="small">${esc((TCARE[S.tcare]||TCARE.fair).d)}</p>
- <h3>Freedom</h3><p class="small">${S.tfree?`Thralls who have worked ${TFREE_Y} years go free at Winter Nights, the longest-serving first and no more than a fifth of them in one year. ${e} have earned it so far; up to ${Math.min(e,tQuota(),freeRoom())} go free at the next one.`:`You can promise freedom after ${TFREE_Y} years of work. It makes them more content, and each Winter Nights the longest-serving become free folk, no more than a fifth of them in one year.${e?` ${Math.min(e,tQuota(),freeRoom())} would go free at the next one.`:''}`} You choose whether freed families stay at home or take farms in the places you hold. There is room for ${freeRoom()} more free folk now.</p><div class="row"><button class="${S.tfree?'alt':'gold'}" data-act="tfree">${S.tfree?'Take back the promise':'Promise freedom'}</button><button data-act="freethralls" ${T<5||freeRoom()<5?'disabled':''}>Free 5 now (+3 renown)</button><button class="alt" data-act="tsell" ${T<5?'disabled':''}>Sell 5 (${5*THRALL_PRICE} silver)</button></div>`;}
+ <h3>Freedom</h3><p class="small">${S.tfree?`Thralls who have worked ${TFREE_Y} years go free at Winter Nights, the longest-serving first and no more than a fifth of them in one year. ${e} have earned it so far. If there is no room for them, they wait, and go free in batches as soon as some opens. Room that comes free at home is kept for them.${S.tdue?` <b>${S.tdue} ${S.tdue===1?'is':'are'} waiting for room now.</b>`:''}`:`You can promise freedom after ${TFREE_Y} years of work. It makes them more content, and each Winter Nights the longest-serving become free folk, no more than a fifth of them in one year.${e?` ${Math.min(e,tQuota(),freeRoom())} would go free at the next one.`:''}`} You choose whether freed families stay at home or take farms in the places you hold. There is room for ${freeRoom()} more free folk now.</p><div class="row"><button class="${S.tfree?'alt':'gold'}" data-act="tfree">${S.tfree?'Take back the promise':'Promise freedom'}</button><button data-act="freethralls" ${T<5||freeRoom()<5?'disabled':''}>Free 5 now (+3 renown)</button><button class="alt" data-act="tsell" ${T<5?'disabled':''}>Sell 5 (${5*THRALL_PRICE} silver)</button></div>`;}
 /* ---- captives aboard ship: keep, ransom or sell ---- */
 const CAPM={hedeby:1.5,kaupang:1.2,birka:1.4,dorestad:1.2,constantinople:1.8,itil:1.8,bulgar:1.7,cherson:1.5};
 const capMarket=id=>SET[id].kind==='market'||own(MKT,id);
@@ -2921,7 +2928,7 @@ ACT.capkeep=a=>{const[fid,id]=a.split(':');const f=fleetById(+fid);if(!f||f.at!=
 const ransomNow=(f,id)=>f&&f.captives&&fleetMen(f)&&f.capfac===SET[id].fac?`<div id="rnow" class="row"><button class="sm gold" data-act="rnow">Ransom your ${f.captives} captives back to their kin (${ransomSil(f)} silver)</button><span class="small">or keep them aboard to sell at a market or bring home as thralls.</span></div>`:'';
 ACT.rnow=()=>{const f=B&&B.f;if(!f||!f.captives||f.capfac!==SET[B.set].fac)return;const s=doRansom(f,B.set);const e=$('rnow');if(e)e.innerHTML=`<span class="small"><b>The captives go home. Their kin pay ${s} silver.</b></span>`;};
 function sanThralls(n,o){const I=(v,a,b,d)=>{v=Math.floor(+v);return isFinite(v)?Math.max(a,Math.min(b,v)):d;},F=(v,a,b,d)=>{v=v==null?NaN:+v;return isFinite(v)?Math.max(a,Math.min(b,v)):d;};const j=o.tj&&typeof o.tj==='object'?o.tj:{};
- n.tj={};for(const k of['wood','iron','build','weave'])n.tj[k]=I(j[k],0,1e4,0);n.tcon=F(o.tcon,0,100,55);n.tcare=typeof o.tcare==='string'&&own(TCARE,o.tcare)?o.tcare:'fair';n.tfree=o.tfree===true;n.tacc=F(o.tacc,0,1,0);n.twarn=F(o.twarn,0,1e7,0);n.trise=F(o.trise,-1e6,1e7,-1e6);
+ n.tj={};for(const k of['wood','iron','build','weave'])n.tj[k]=I(j[k],0,1e4,0);n.tcon=F(o.tcon,0,100,55);n.tcare=typeof o.tcare==='string'&&own(TCARE,o.tcare)?o.tcare:'fair';n.tfree=o.tfree===true;n.tdue=I(o.tdue,0,1e4,0);n.tnext=F(o.tnext,0,1e7,0);n.tacc=F(o.tacc,0,1,0);n.twarn=F(o.twarn,0,1e7,0);n.trise=F(o.trise,-1e6,1e7,-1e6);
  const y=START_YEAR+Math.floor((n.t||0)/365);n.tco=Array.isArray(o.tco)?o.tco.slice(0,60).map(c=>({y:I(c&&c.y,0,3000,y),n:I(c&&c.n,0,1e4,0)})).filter(c=>c.n):[{y:y-3,n:Math.floor(n.thralls)}].filter(c=>c.n);}
 
 /* ================= TOWN PICTURES ================= */
