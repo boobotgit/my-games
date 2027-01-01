@@ -32,7 +32,7 @@ main{display:grid;grid-template-columns:1fr 350px;min-height:0}
 #maphint{position:absolute;left:10px;bottom:8px;font-size:13px;color:#d9ccb0;background:#000a;padding:3px 8px;border-radius:4px;pointer-events:none}
 img.portrait{float:left;border-radius:4px;border:1px solid #6a5636;margin:0 8px 2px 0;background:#2a2018}img.portrait.pr{width:54px;height:63px}img.portrait.sm{width:38px;height:44px}img.portrait.xs{width:22px;height:26px;margin:-3px 5px 0 0;vertical-align:middle;float:none}img.portrait.big{width:84px;height:98px;float:none;margin-right:6px}.kinrow{display:flex;gap:4px;margin:4px 0}.evpic{margin:6px 0}
 #offers{position:absolute;right:10px;bottom:44px;width:320px;max-width:calc(100% - 20px);display:flex;flex-direction:column;gap:6px;z-index:5}
-.offer{position:relative;background:var(--parch);color:var(--ink);border:1px solid #b9a273;border-left:4px solid var(--gold);border-radius:6px;padding:7px 28px 7px 10px;box-shadow:0 3px 10px #0008;font-size:14px}.offer .small{margin:2px 0 4px}.offer .x{position:absolute;right:4px;top:2px}
+.offer{position:relative;background:var(--parch);color:var(--ink);border:1px solid #b9a273;border-left:4px solid var(--gold);border-radius:6px;padding:7px 28px 7px 10px;box-shadow:0 3px 10px #0008;font-size:14px}.offer .small{margin:2px 0 4px}.offer .x{position:absolute;right:4px;top:2px}.offer.info{cursor:pointer}
 #mapcard{position:absolute;left:10px;top:38px;width:340px;max-width:calc(100% - 20px);max-height:calc(100% - 50px);overflow-y:auto;z-index:6;display:none;box-shadow:0 6px 24px #000a;border-radius:6px}#mapcard .card{margin:0}#mapcard .xbtn{position:absolute;right:6px;top:4px;z-index:2}
 .evbanner{display:block;width:calc(100% + 44px);margin:-16px -22px 10px;max-height:260px;object-fit:cover;border-radius:6px 6px 0 0;border-bottom:2px solid #8a7550}
 .offerpic{float:left;width:84px;height:56px;object-fit:cover;border-radius:4px;margin:0 8px 2px 0;border:1px solid #8a7550}
@@ -810,7 +810,7 @@ const S4D={
 const SD=SAGA_N===2?S2D:SAGA_N===3?S3D:SAGA_N===4?S4D:null;
 'use strict';
 /* ================= NORTHMAN SAGA — DATA ================= */
-const BUILD='2027-01-01d';
+const BUILD='2027-01-01e';
 const SAVE_VERSION=1;
 const LON0=SD?SD.LON0:3,LON1=SD?SD.LON1:34,LAT0=SD?SD.LAT0:53.4,LAT1=SD?SD.LAT1:65.6;
 const KX=111*Math.cos((SD?SD.KLAT:59.5)*Math.PI/180),KY=111;
@@ -1514,7 +1514,7 @@ ACT.close=()=>closeModal();
 /* ---- offer cards: small events in the corner; the game keeps running ---- */
 const OFFERS={};let OFID=1;
 function offerCard(title,story,choices){const id=OFID++;const info=!choices||choices.length<=1&&!(choices[0]&&choices[0].fn);OFFERS[id]={choices:choices||[],t:performance.now()};
- const el=document.createElement('div');el.className='offer';el.dataset.oid=id;
+ const el=document.createElement('div');el.className='offer'+(info?' info':'');el.dataset.oid=id;if(info){el.dataset.act='offerx';el.dataset.arg=id;el.title='Click to close';}
  const pic=typeof evPic==='function'?evPic(title):null;el.innerHTML=`<button class="x" data-act="offerx" data-arg="${id}">✕</button>${pic?`<img class="offerpic" alt="" src="${pic}">`:''}<b>${esc(title)}</b><div class="small">${esc(story)}</div>${info?'':`<div class="row">${choices.map((c,i)=>`<button class="sm ${c.cls||''}" data-act="offer" data-arg="${id}:${i}" ${c.dis?'disabled':''} title="${esc(c.sub||'')}">${esc(c.t)}</button>${c.sub?`<span class="small" style="flex-basis:100%;margin:-3px 0 2px">${esc(c.sub)}</span>`:''}`).join('')}</div>`}`;
  $('offers').appendChild(el);while($('offers').children.length>4)expireOffer(+$('offers').firstChild.dataset.oid);
  setTimeout(()=>expireOffer(id),info?14000:45000);}
@@ -2865,7 +2865,7 @@ function s4Sight(s){if(!S4)return;for(const k in NEWLAND){const N=NEWLAND[k];if(
 /* ---- events of the north ---- */
 function s4Events(ev,d){
  if(isSailSeason(d)&&year()<940)ev.push(()=>{const n=ri(6,11);showEvent('A ship of settlers',`A knarr full of people from ${pick(['Sogn','Hǫrðaland','the Hebrides','Þrándheimr','Rogaland'])} drops anchor in your bay: ${n} grown folk, with children, sheep and a loom. They will not live under King Harald. They ask you for land.`,[{t:'Give them farms on your land',sub:`+${n} free folk`,dis:folkN()+n>popCap()+8,fn:()=>{S.pop+=n;log(`${n} settlers from the east take farms on your land.`,'good');}},{t:'Point them along the coast'}]);});
- ev.push(()=>{const n=ri(25,55);S.res.timber+=n;showEvent('Driftwood',`After the storm your beach is covered with logs: larch and pine, silver with salt, from forests nobody has ever seen. +${n} timber.`,OK);});
+ ev.push(()=>{const n=ri(25,55);S.res.timber+=n;toast(`Driftwood covers your beach after the storm: +${n} timber.`);log(`Driftwood from unknown forests covers your beach: +${n} timber.`,'good');});
  if(isSailSeason(d))ev.push(()=>showEvent('A timber ship from Norway','A Norwegian skipper has a deck-load of house timbers and is tired of the sea.',[{t:'Buy the lot (55 silver for 90 timber)',dis:S.res.silver<55,fn:()=>{S.res.silver-=55;S.res.timber+=90;}},{t:'Let him try his luck further on'}]));
  if(d>30&&d<120)ev.push(()=>{const n=Math.min(S.store.stock||0,ri(2,5));S.store.stock=(S.store.stock||0)-n;S.res.food=Math.max(0,S.res.food-120);showEvent('Drift ice on the coast',`The ice has come down from the north and lies packed in the fjords. The spring is late, and the hay gives out before the grass comes. ${n?`You lose ${n} loads of livestock and `:'You lose '}120 food.`,OK);});}
 function s4Tips(t){if(S.chapter===0&&!claimsN())t.push('Empty land is marked with a hollow ring. Muster a fleet with 10 bondi, sail to a ring, go ashore and claim it. Livestock and timber can come from your home farm while you are in Iceland.');
@@ -3641,8 +3641,8 @@ function makeTerrain(id){const s=SET[id];const T={hills:[],woods:[],river:null};
  if(s.kind==='fort'||s.kind==='sacred'||(s.kind==='seat'&&rnd()<.5))T.hills.push({x:VC.x-10,y:VC.y,r:105,town:true});
  else if(rnd()<.6){for(let k=0;k<30;k++){const h={x:SHIPX+180+rnd()*260,y:90+rnd()*420,r:60+rnd()*30};if(Math.hypot((h.x-VC.x)/215,(h.y-VC.y)/180)>1+h.r/150+.08){T.hills.push(h);break;}}}
  if(inl||rnd()<.3){const fords=[];const nf=rnd()<.5?1:2;for(let i=0;i<nf;i++)fords.push(110+rnd()*(BH-220));T.river={x:SHIPX+205+rnd()*70,fords,amp:12+rnd()*14,ph:rnd()*6};}
- const nw=inl?2+Math.floor(rnd()*2):Math.floor(rnd()*3);for(let i=0;i<nw;i++){for(let k=0;k<25;k++){const w={x:SHIPX+260+rnd()*(BW-SHIPX-300),y:60+rnd()*(BH-120),r:45+rnd()*35};if(Math.hypot((w.x-VC.x)/215,(w.y-VC.y)/180)<1.2+w.r/170)continue;if(Math.hypot(w.x-(VC.x-215),w.y-VC.y)<w.r+90||Math.hypot(w.x-(VC.x+215),w.y-VC.y)<w.r+90)continue;if(T.hills.some(h=>Math.hypot(h.x-w.x,h.y-w.y)<h.r+w.r))continue;if(T.river&&Math.abs(w.x-T.river.x)<w.r+30)continue;T.woods.push(w);break;}}
- const p=[];if(T.hills.some(h=>h.town))p.push(`${s.name} stands on a rise: its defenders fight from higher ground`);else if(T.hills.length)p.push('a hill commands the field');if(T.river)p.push(`a stream runs across the field, with ${T.river.fords.length===1?'one ford':'two fords'}`);if(T.woods.length)p.push(`${T.woods.length===1?'a wood':'woods'} where arrows cannot reach`);
+ const nw=inl?2+Math.floor(rnd()*2):1+Math.floor(rnd()*2);for(let i=0;i<nw;i++){for(let k=0;k<25;k++){const w={x:SHIPX+260+rnd()*(BW-SHIPX-300),y:60+rnd()*(BH-120),r:45+rnd()*35};if(Math.hypot((w.x-VC.x)/215,(w.y-VC.y)/180)<1.2+w.r/170)continue;if(Math.hypot(w.x-(VC.x-215),w.y-VC.y)<w.r+90||Math.hypot(w.x-(VC.x+215),w.y-VC.y)<w.r+90)continue;if(T.hills.some(h=>Math.hypot(h.x-w.x,h.y-w.y)<h.r+w.r))continue;if(T.river&&Math.abs(w.x-T.river.x)<w.r+30)continue;T.woods.push(w);break;}}
+ const p=[];if(T.hills.some(h=>h.town))p.push(`${s.name} stands on a rise: its defenders fight from higher ground`);else if(T.hills.length)p.push('a hill commands the field');if(T.river)p.push(`a stream runs across the field, with ${T.river.fords.length===1?'one ford':'two fords'}`);if(T.woods.length)p.push(`${T.woods.length===1?'a wood':'woods'} where men can hide and arrows cannot reach`);
  T.txt=p.length?p.join('; ')+'.':'Open ground.';return T;}
 const rivX=y=>B.ter.river.x+Math.sin(y/80+B.ter.river.ph)*B.ter.river.amp;
 function terAt(x,y){const T=B&&B.ter;const o={hill:false,wood:false,water:false,ford:false};if(!T)return o;for(const h of T.hills)if(h.c){if(Math.hypot(x-h.x,y-h.y)>h.r)continue;const z=hillZ(h,x,y);if(z>.1){o.hill=true;o.hl=Math.max(o.hl||0,z>=.55?2:1);if(h.n&&z<.85&&onScarp(h,x,y))o.steep=true;}}else if(Math.hypot(x-h.x,y-h.y)<h.r){o.hill=true;o.hl=2;}for(const w of T.woods)if(Math.hypot(x-w.x,y-w.y)<w.r)o.wood=true;if(T.marsh)for(const w of T.marsh)if(Math.hypot(x-w.x,y-w.y)<w.r)o.marsh=true;
@@ -3721,7 +3721,7 @@ function battleStep(dt){if(B.over)return;B.t+=dt;const F=isField();
  const sq=B.sq;
  for(const s of sq){if(s.gone)continue;s.cont=[];s.ter=terAt(s.x,s.y);s.px=s.x;s.py=s.y;if(s.charge>0)s.charge-=dt;if(s.chargeCd>0)s.chargeCd-=dt;if(s.flankT>0)s.flankT-=dt;if(s.abCd>0)s.abCd-=dt;if(s.brace>0)s.brace-=dt;if(s.cryT>0)s.cryT-=dt;if(s.ctrT>0)s.ctrT-=dt;}
  for(let i=0;i<sq.length;i++){const a=sq[i];if(a.gone)continue;for(let j=i+1;j<sq.length;j++){const b=sq[j];if(b.gone||a.side===b.side)continue;if(Math.hypot(a.x-b.x,a.y-b.y)<reach(a,b)+3&&!wallBlocks(a.x,a.y,b.x,b.y)){a.cont.push(b);b.cont.push(a);}}}
- if(F)fieldTick(dt);
+ if(F)fieldTick(dt);else raidHide();
  // AI
  const ctrl=s=>s.side!==B.ps||B.auto;
  const lootLeft=B.blds.reduce((a,b)=>a+b.left,0),lootTot=B.blds.length;
@@ -3787,6 +3787,16 @@ function aiSquad(s){const U=UT[s.type];s.bld=s.bld??null;aiAbility(s);
   if(s.side===B.ps&&B.auto&&s.chargeCd<=0&&Math.hypot(threat.x-s.x,threat.y-s.y)<110&&s.type!=='bondi'){s.charge=3.5;s.chargeCd=25;}return;}
  s.tgt=null;if(s.post){s.tx=s.post.x;s.ty=s.post.y;}
  if(B.mode==='raid'&&B.t>8&&!s.post){const e=nearestEnemy(s);if(e)s.tgt=e.id;}}
+// raids and town fights: men standing in a wood are out of sight until someone comes close, and strike from it as an ambush.
+// An enemy warband can only hide from you until you have seen it once.
+const HIDE_R=115;
+function raidHide(){if(B.auto)return;for(const s of B.sq){if(s.gone)continue;const mine=s.side===B.ps;
+  s.hid=!!(s.ter&&s.ter.wood)&&!s.cont.length&&!s.rout&&!(UT[s.type].rng&&s.shot>0)&&(mine||!s.seen)&&!B.sq.some(e=>onField(e)&&e.side!==s.side&&Math.hypot(e.x-s.x,e.y-s.y)<HIDE_R);
+  if(s.hid){s.ambT=B.t;if(mine&&!B.toldHide){B.toldHide=1;bmsg('Your men are hidden in the trees. Nobody sees them until the enemy comes close or they strike.');}continue;}
+  if(!mine)s.seen=1;
+  if(s.cont.length&&s.ambT!=null&&B.t-s.ambT<9&&!s.ambDone){s.ambDone=1;for(const e of s.cont){e.morale-=18;B.fx.push({txt:'Ambush!',x:e.x,y:e.y-sqR(e)-20,t:1.6,c:'#ffd36a'});}if(!mine)bmsg('Ambush! They were hiding in the woods.');}}
+ // whoever was marching on a warband that has vanished loses sight of it
+ for(const s of B.sq){if(s.tgt==null)continue;const t=B.sq.find(q=>q.id===s.tgt);if(t&&t.hid){s.tgt=null;s.tx=s.x;s.ty=s.y;}}}
 function aWithdrawCheck(){const A=B.sq.filter(s=>s.side==='A');const now=A.reduce((a,s)=>a+(s.gone||s.rout?0:s.men),0);const lootLeft=B.blds.reduce((a,b)=>a+b.left,0);
  const dNow=B.sq.filter(s=>s.side==='D'&&onField(s)).reduce((a,s)=>a+s.men,0)+B.pool*.35;
  if(now<B.totalA0*(has(B.lead,'cautious')?.6:.45)||(lootLeft<B.blds.length*.15&&dNow>now*.4)||(dNow>now*2.2&&B.t>25)||B.t>220){B.withdrawA=true;return true;}return false;}
@@ -3878,7 +3888,7 @@ function renderBattleUI(){if(!B)return;if(isField()){fieldUI();return;}const min
  <button data-act="bpause">${B.paused?'▶ Resume':'❚❚ Pause'}</button><button data-act="bchase" class="${B.chase?'':'alt'}" title="Should your men run after enemies who break and flee?">${B.chase?'Pursuit: on':'Pursuit: off'} (P)</button><button data-act="bspeed">${B.speed}× speed</button><button class="${B.auto?'gold':''}" data-act="bauto">${B.auto?'Auto: on':'Auto: off'}</button>${B.mode==='raid'?`<button class="alt" data-act="bships">⛵ Back to the ships</button><button class="red" data-act="bsail">Sail away</button>`:''}`;
  const sel=B.sq.find(s=>s.id===B.sel);
  if(B.deploy){$('bbot').innerHTML=mine.map((s,i)=>`<div class="sq ${s.type==='nomad'?'lng ':''}${s.id===B.sel?'sel':''}" data-act="bsel" data-arg="${s.id}"><b>${i+1}. ${UT[s.type].n}</b> ${Math.round(s.men)}</div>`).join('')+`<div style="border-left:1px solid #5a4632;padding-left:10px;margin-left:6px"><button data-act="bform" data-arg="line">Line</button><button data-act="bform" data-arg="wedge">Wedge (svínfylking)</button><button class="gold" data-act="bgo">⚔ Begin the fight</button><div class="small" style="color:#d9c79a">Deploy: pick a warband, then click inside the bright area to place it. <b>Matchups:</b> ${esc(MATCHUPS)} ${esc(B.ter?B.ter.txt:'')}${B.lead?' Led by '+esc(captName(B.lead))+'.':''}</div></div>`;return;}
- $('bbot').innerHTML='<div class="bunits">'+mine.map((s,i)=>`<div class="sq ${s.type==='nomad'?'lng ':''}${s.id===B.sel?'sel':''} ${s.gone||s.rout?'rout':''}" data-act="bsel" data-arg="${s.id}"><b>${i+1}. ${UT[s.type].n}${s.vet?' '+'★'.repeat(s.vet):''}</b> ${Math.round(s.men)}/${s.max}${s.gone?(s.fled?' ⛵':' †'):s.rout?' (routed: running)':s.dis?' (falling back)':s.brace>0?' (braced)':''}${s.wall?' 🛡':''}<div class="bar"><i style="width:${clamp(s.morale/s.base*100,0,100)}%"></i></div></div>`).join('')
+ $('bbot').innerHTML='<div class="bunits">'+mine.map((s,i)=>`<div class="sq ${s.type==='nomad'?'lng ':''}${s.id===B.sel?'sel':''} ${s.gone||s.rout?'rout':''}" data-act="bsel" data-arg="${s.id}"><b>${i+1}. ${UT[s.type].n}${s.vet?' '+'★'.repeat(s.vet):''}</b> ${Math.round(s.men)}/${s.max}${s.gone?(s.fled?' ⛵':' †'):s.rout?' (routed: running)':s.dis?' (falling back)':s.hid?' (hidden)':s.brace>0?' (braced)':''}${s.wall?' 🛡':''}<div class="bar"><i style="width:${clamp(s.morale/s.base*100,0,100)}%"></i></div></div>`).join('')
  +'</div>'+`<div class="bact">${sel&&!sel.gone?`<button data-act="bwall">${sel.wall?'Break wall':'Shield wall'}</button><button data-act="bcharge" ${sel.chargeCd>0?'disabled':''}>Charge${sel.chargeCd>0?' '+Math.ceil(sel.chargeCd):''}</button>${B.ps==='A'?'<button data-act="bloot">Loot</button>':''}<button data-act="bhold">Hold</button><button data-act="bfall">Fall back</button>${ABIL[sel.type]?`<button class="gold" data-act="babil" ${sel.abCd>0?'disabled':''} title="${esc(ABIL[sel.type].d||'')}">${esc(ABIL[sel.type].n)}${sel.abCd>0?' '+Math.ceil(sel.abCd):''}</button>`:''}<div class="small" style="color:#b9a682">Tap ground to move · tap an enemy to attack${B.ps==='A'?' · tap a house to loot':''} · two fingers to zoom and pan</div>`:'<span class="small" style="color:#b9a682">Tap a warband to command it</span>'}</div>`;}
 ACT.bsel=a=>{B.sel=+a;renderBattleUI();};
 ACT.bpause=()=>{B.paused=!B.paused;renderBattleUI();};
@@ -4719,7 +4729,7 @@ function randomEvent(){const d=doy(),ev=[];
  ev.push(()=>{const n=Math.round(S.pop*.05);S.pop-=n;showEvent('Sickness',`A coughing sickness goes through the farms. ${n} of your people die.`,OK);log(`Sickness kills ${n} of your people.`,'war');});
  if(d<240&&d>120)ev.push(()=>{S.flags.badHarvest=year();showEvent('A wet summer','Rain and more rain. The barley is lying flat in the fields and rotting. This harvest will be poor.',OK);});
  if(S.hird>=10)ev.push(()=>showEvent('Outlaws in the hills','A band of outlaws has been stealing cattle from your farms.',[{t:'Send 10 hirdmen to hunt them down',fn:()=>{if(rnd()<.8){S.res.silver+=20;addRenown(4,'hunting down outlaws');}else{S.hird=Math.max(0,S.hird-4);log('The outlaws ambush your men; 4 are killed.','war');}}},{t:'Ignore them',fn:()=>{S.res.food=Math.max(0,S.res.food-100);}}]));
- ev.push(()=>{S.res.food+=400;showEvent('A whale on the shore','A great whale has stranded on your beach: meat, blubber and bone for everyone. +400 food.',OK);log('A whale strands on your beach: +400 food.','good');});
+ ev.push(()=>{S.res.food+=400;toast('A great whale has stranded on your beach: +400 food.');log('A whale strands on your beach: +400 food.','good');});
  // matters of right and wrong stop the game and wait for you
  if(isSailSeason(d))ev.push(()=>queueEvent(evWreck));if(S.t>200){const j=()=>queueEvent(()=>evJudge('Judgement at your hall'));ev.push(j);}
  if(year()>=826&&S.t-(S.flags.lastPr??-9999)>700)ev.push(()=>{S.flags.lastPr=Math.floor(S.t);queueEvent(evPriest);});
