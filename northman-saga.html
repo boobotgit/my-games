@@ -1128,7 +1128,7 @@ const S7D={
 const SD=[null,S2D,S3D,S4D,S5D,S6D,S7D,null][SAGA_N-1];
 'use strict';
 /* ================= NORTHMAN SAGA — DATA ================= */
-const BUILD='2027-01-01f';
+const BUILD='2027-01-02a';
 const SAVE_VERSION=1;
 const LON0=SD?SD.LON0:3,LON1=SD?SD.LON1:34,LAT0=SD?SD.LAT0:53.4,LAT1=SD?SD.LAT1:65.6;
 const KX=111*Math.cos((SD?SD.KLAT:59.5)*Math.PI/180),KY=111;
@@ -4026,10 +4026,11 @@ ACT.babil=()=>{const s=selSq();if(!s)return;if(!useAbility(s)){bmsg(s.abCd>0?'No
 
 /* ---- terrain ---- */
 function makeTerrain(id){const s=SET[id];const T={hills:[],woods:[],river:null};const inl=SG[id]&&SG[id].inland>12;
- if(s.kind==='fort'||s.kind==='sacred'||(s.kind==='seat'&&rnd()<.5))T.hills.push({x:VC.x-10,y:VC.y,r:105,town:true});
- else if(rnd()<.6){for(let k=0;k<30;k++){const h={x:SHIPX+180+rnd()*260,y:90+rnd()*420,r:60+rnd()*30};if(Math.hypot((h.x-VC.x)/215,(h.y-VC.y)/180)>1+h.r/150+.08){T.hills.push(h);break;}}}
  if(inl||rnd()<.3){const fords=[];const nf=rnd()<.5?1:2;for(let i=0;i<nf;i++)fords.push(110+rnd()*(BH-220));T.river={x:SHIPX+205+rnd()*70,fords,amp:12+rnd()*14,ph:rnd()*6};}
- const nw=inl?2+Math.floor(rnd()*2):1+Math.floor(rnd()*2);for(let i=0;i<nw;i++){for(let k=0;k<25;k++){const w={x:SHIPX+260+rnd()*(BW-SHIPX-300),y:60+rnd()*(BH-120),r:45+rnd()*35};if(Math.hypot((w.x-VC.x)/215,(w.y-VC.y)/180)<1.2+w.r/170)continue;if(Math.hypot(w.x-(VC.x-215),w.y-VC.y)<w.r+90||Math.hypot(w.x-(VC.x+215),w.y-VC.y)<w.r+90)continue;if(T.hills.some(h=>Math.hypot(h.x-w.x,h.y-w.y)<h.r+w.r))continue;if(T.river&&Math.abs(w.x-T.river.x)<w.r+30)continue;T.woods.push(w);break;}}
+ const offStream=(q,g)=>!T.river||Math.abs(q.x-T.river.x)>q.r+T.river.amp+17+g;
+ if(s.kind==='fort'||s.kind==='sacred'||(s.kind==='seat'&&rnd()<.5))T.hills.push({x:VC.x-10,y:VC.y,r:105,town:true});
+ else if(rnd()<.6){for(let k=0;k<90;k++){const h={x:SHIPX+180+rnd()*(T.river?380:260),y:(T.river?70:90)+rnd()*(T.river?460:420),r:60+rnd()*30};if(offStream(h,8)&&(!T.river||h.x>T.river.x)&&Math.hypot((h.x-VC.x)/215,(h.y-VC.y)/180)>1+h.r/150+.08){T.hills.push(h);break;}}}
+ const nw=inl?2+Math.floor(rnd()*2):1+Math.floor(rnd()*2);for(let i=0;i<nw;i++){for(let k=0;k<25;k++){const w={x:SHIPX+260+rnd()*(BW-SHIPX-300),y:60+rnd()*(BH-120),r:45+rnd()*35};if(Math.hypot((w.x-VC.x)/215,(w.y-VC.y)/180)<1.2+w.r/170)continue;if(Math.hypot(w.x-(VC.x-215),w.y-VC.y)<w.r+90||Math.hypot(w.x-(VC.x+215),w.y-VC.y)<w.r+90)continue;if(T.hills.some(h=>Math.hypot(h.x-w.x,h.y-w.y)<h.r+w.r))continue;if(!offStream(w,4))continue;T.woods.push(w);break;}}
  const p=[];if(T.hills.some(h=>h.town))p.push(`${s.name} stands on a rise: its defenders fight from higher ground`);else if(T.hills.length)p.push('a hill commands the field');if(T.river)p.push(`a stream runs across the field, with ${T.river.fords.length===1?'one ford':'two fords'}`);if(T.woods.length)p.push(`${T.woods.length===1?'a wood':'woods'} where men can hide and arrows cannot reach`);
  T.txt=p.length?p.join('; ')+'.':'Open ground.';return T;}
 const rivX=y=>B.ter.river.x+Math.sin(y/80+B.ter.river.ph)*B.ter.river.amp;
@@ -4037,18 +4038,49 @@ function terAt(x,y){const T=B&&B.ter;const o={hill:false,wood:false,water:false,
  if(T.river&&Math.abs(x-rivX(y))<(T.river.w||34)/2){if(T.river.fords.some(f=>Math.abs(y-f)<34))o.ford=true;else o.water=true;}return o;}
 function terMult(a,e){const A=a.ter||{},E=e.ter||{};const lv=(A.hl||0)-(E.hl||0);let m=(lv>1?1.2:lv>0?1.1:lv<-1?.82:lv<0?.91:1)*(A.steep&&lv<0?.8:1)*(E.water?1.35:E.marsh?1.15:1)*(A.water?.7:A.marsh?.85:1);if(wallBlocks(a.x,a.y,e.x,e.y))m*=wallR(e.x,e.y)<1?.35:.8;if(B.ter&&B.ter.bank)m*=bankMult(a,e);if(e.dis)m*=1.25;return m;}
 function hitAngle(att,def){const a=Math.atan2(att.y-def.y,att.x-def.x);const f=def.face??(def.side==='A'?0:Math.PI);return Math.abs((((a-f)%(2*Math.PI))+3*Math.PI)%(2*Math.PI)-Math.PI);}
-function steer(s,tx,ty){const R=B.ter&&B.ter.river;if(!R)return{tx,ty};const side=s.x<rivX(s.y)?-1:1,tside=tx<rivX(ty)?-1:1;if(side===tside)return{tx,ty};
- let f=R.fords[0];for(const q of R.fords)if(Math.abs(q-(s.y+ty)/2)<Math.abs(f-(s.y+ty)/2))f=q;if(Math.abs(s.y-f)>30)return{tx:rivX(f)+side*40,ty:f};return{tx:rivX(f)-side*40,ty:f};}
+const rivHW=()=>(B.ter.river.w||34)/2;
+const fordAt=(x,y)=>Math.abs(x-rivX(y))<rivHW()+2?B.ter.river.fords.find(f=>Math.abs(y-f)<34):undefined;
+// the next point to walk to so that a stream is only ever crossed at a ford, and a ford is always walked to its end
+function steer(s,tx,ty){const R=B.ter&&B.ter.river;if(!R)return{tx,ty};const hw=rivHW(),side=s.x<rivX(s.y)?-1:1,tside=tx<rivX(ty)?-1:1;const on=fordAt(s.x,s.y),ton=fordAt(tx,ty);
+ if(on!==undefined&&on===ton)return{tx,ty};
+ if(ton===undefined&&Math.abs(tx-rivX(ty))<hw+2)tx=rivX(ty)+tside*(hw+4);
+ if(side===tside){if(on===undefined)return{tx,ty};const y=clamp(s.y,on-22,on+22);return{tx:rivX(y)+side*(hw+16),ty:y};}
+ const len=f=>Math.hypot(s.x-rivX(f),s.y-f)+Math.hypot(tx-rivX(f),ty-f);const f=on!==undefined?on:R.fords.reduce((a,b)=>len(b)<len(a)?b:a);
+ const y=clamp(s.y,f-20,f+20);if(on===undefined&&Math.abs(s.y-f)>26)return{tx:rivX(f)+side*(hw+18),ty:f};return{tx:rivX(y)-side*(hw+18),ty:y};}
+// a step that would leave the bank or the ford slides along its edge instead
+function keepDry(s){if(!terAt(s.x,s.y).water)return;const hw=rivHW(),f=fordAt(s.px,s.py);if(f!==undefined){s.y=clamp(s.y,f-33,f+33);if(!terAt(s.x,s.y).water)return;}
+ s.x=rivX(s.y)+(s.px<rivX(s.py)?-1:1)*(hw+.5);}
 const WRX=215,WRY=180,GATE=.21;
 function wallR(x,y){return Math.hypot((x-VC.x)/WRX,(y-VC.y)/WRY);}
 const GATEW=()=>GATE*(B&&B.breach||1);
 function atGate(x,y){const a=Math.atan2((y-VC.y)/WRY,(x-VC.x)/WRX);const g=GATEW();return(Math.abs(a)<g||Math.abs(Math.abs(a)-Math.PI)<g)&&Math.abs(wallR(x,y)-1)<.22;}
-function wallSteer(s,tx,ty){if(!B.wall)return{tx,ty};const ins=wallR(s.x,s.y)<1,tin=wallR(tx,ty)<1;if(ins===tin)return{tx,ty};
- const gx=(s.x+tx)/2<VC.x?-1:1;const out={x:VC.x+gx*WRX*1.16,y:VC.y},inn={x:VC.x+gx*WRX*.82,y:VC.y};const from=ins?inn:out,to=ins?out:inn;
- if(Math.hypot(s.x-from.x,s.y-from.y)>16&&!atGate(s.x,s.y))return{tx:from.x,ty:from.y};return{tx:to.x,ty:to.y};}
+// The palisade is an oval; in these units (wn) it is a circle of radius 1, so ways round it are easy to measure.
+const wn=p=>({x:(p.x-VC.x)/WRX,y:(p.y-VC.y)/WRY}),WCLR=1.13;
+const angTo=(a,b)=>{let d=(b-a)%(2*Math.PI);if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;return d;};
+function wallInWay(p,q){const a=wn(p),b=wn(q),dx=b.x-a.x,dy=b.y-a.y,L=dx*dx+dy*dy;if(L<1e-9)return false;const k=clamp(-(a.x*dx+a.y*dy)/L,0,1);return Math.hypot(a.x+dx*k,a.y+dy*k)<Math.min(1.05,Math.hypot(a.x,a.y)*.995,Math.hypot(b.x,b.y)*.995);}
+function outLen(p,q){if(!wallInWay(p,q))return Math.hypot(p.x-q.x,p.y-q.y);const a=wn(p),b=wn(q),ra=Math.max(1,Math.hypot(a.x,a.y)),rb=Math.max(1,Math.hypot(b.x,b.y));
+ return 198*(Math.sqrt(ra*ra-1)+Math.sqrt(rb*rb-1)+Math.max(0,Math.abs(angTo(Math.atan2(a.y,a.x),Math.atan2(b.y,b.x)))-Math.acos(1/ra)-Math.acos(1/rb)));}
+// walk round the outside, along the line that just clears the stakes
+function roundWall(s,q){if(!wallInWay(s,q)){s.wdir=0;return{tx:q.x,ty:q.y};}const a=wn(s),b=wn(q),th=Math.atan2(a.y,a.x),d=angTo(th,Math.atan2(b.y,b.x));if(!s.wdir||Math.abs(d)<2.6)s.wdir=d<0?-1:1;
+ const r=Math.max(WCLR,Math.hypot(a.x,a.y)),g=th+s.wdir*(Math.acos(WCLR/r)+.3),R=WCLR/Math.cos(.3);return{tx:VC.x+Math.cos(g)*R*WRX,ty:VC.y+Math.sin(g)*R*WRY};}
+const gateOut=g=>({x:VC.x+g*WRX*1.16,y:VC.y});
+const gateIn=g=>({x:VC.x+g*WRX*.82,y:VC.y});
+function gateLen(p,q,g){const pin=wallR(p.x,p.y)<1,i=pin?p:q,o=pin?q:p,I=gateIn(g),O=gateOut(g);return Math.hypot(i.x-I.x,i.y-I.y)+73+outLen(O,o);}
+// how far it really is on foot from p to q, by the nearer gate when the wall lies between them
+function wallLen(p,q){if(!B.wall)return Math.hypot(p.x-q.x,p.y-q.y);const a=wallR(p.x,p.y)<1,b=wallR(q.x,q.y)<1;if(a!==b)return Math.min(gateLen(p,q,-1),gateLen(p,q,1));return a?Math.hypot(p.x-q.x,p.y-q.y):outLen(p,q);}
+// does the straight line from a to b pass the wall through a gate opening?
+function throughGate(a,b){let lo=0,hi=1;const ins=wallR(a.x,a.y)<1,at=k=>({x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k});for(let i=0;i<9;i++){const m=(lo+hi)/2,p=at(m);if((wallR(p.x,p.y)<1)===ins)lo=m;else hi=m;}const p=at(hi),n=wn(p);return Math.abs(Math.asin(clamp(n.y,-1,1)))<GATEW()*.8;}
+function wallSteer(s,tx,ty){if(!B.wall)return{tx,ty};const q={x:tx,y:ty},ins=wallR(s.x,s.y)<1,tin=wallR(tx,ty)<1;if(ins===tin){s.gate=0;return ins?{tx,ty}:roundWall(s,q);}
+ const a=gateLen(s,q,-1),b=gateLen(s,q,1);if(!s.gate||Math.abs(a-b)>70)s.gate=a<=b?-1:1;const I=gateIn(s.gate),O=gateOut(s.gate);
+ const to=ins?O:I;if(throughGate(s,to)&&(ins||!wallInWay(s,O)))return{tx:to.x,ty:to.y};return ins?{tx:I.x,ty:I.y}:roundWall(s,O);}
+// a step into the stakes slides along them instead
+function keepWall(s){if(!wallBlocks(s.px,s.py,s.x,s.y))return;const r=wallR(s.x,s.y)||1,k=(wallR(s.px,s.py)<1?.985:1.015)/r;s.x=VC.x+(s.x-VC.x)*k;s.y=VC.y+(s.y-VC.y)*k;}
+// bowmen giving ground stay on their own side of the wall and the stream
+function giveGround(s,x,y){x=clamp(x,SHIPX,BW-20);y=clamp(y,30,BH-30);if(B.wall){const i=wallR(s.x,s.y)<1,r=wallR(x,y)||1;if(i!==(r<1)){const k=(i?.86:1.1)/r;x=VC.x+(x-VC.x)*k;y=VC.y+(y-VC.y)*k;}}
+ if(B.ter&&B.ter.river&&(x<rivX(y))!==(s.x<rivX(s.y)))x=rivX(y)+(s.x<rivX(s.y)?-1:1)*(rivHW()+14);s.tx=x;s.ty=y;}
 function wallBlocks(x0,y0,x1,y1){if(!B.wall)return false;return(wallR(x0,y0)<1)!==(wallR(x1,y1)<1)&&!atGate(x0,y0)&&!atGate(x1,y1);}
 // push a squad standing on the palisade line (or in a stream) to the nearer legal side
-function unstick(s){if(B.wall&&!atGate(s.x,s.y)){const r=wallR(s.x,s.y);if(Math.abs(r-1)<.2){const a=Math.atan2((s.y-VC.y)/WRY,(s.x-VC.x)/WRX);const want=(s.tx!=null?wallR(s.tx,s.ty)<1:r<1)?.84:1.16;s.x=VC.x+Math.cos(a)*WRX*want;s.y=VC.y+Math.sin(a)*WRY*want;}}
+function unstick(s){if(B.wall&&!atGate(s.x,s.y)){const r=wallR(s.x,s.y);if(Math.abs(r-1)<.2){const a=Math.atan2((s.y-VC.y)/WRY,(s.x-VC.x)/WRX);const want=r<1?.84:1.16;s.x=VC.x+Math.cos(a)*WRX*want;s.y=VC.y+Math.sin(a)*WRY*want;}}
  if(B.ter&&B.ter.river&&terAt(s.x,s.y).water){const rx=rivX(s.y);const hw=(B.ter.river.w||34)/2+11;s.x=rx+(s.x<rx?-hw:hw);}}
 const disengaging=s=>['move','fallback','ships'].includes(s.order)&&s.tx!=null;
 function turnToward(s,ang,rate){const f=s.face??ang;let d=((ang-f)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI;s.face=f+clamp(d,-rate,rate);}
@@ -4129,9 +4161,7 @@ function battleStep(dt){if(B.over)return;B.t+=dt;const F=isField();
  }
  // separation between friendly squads
  for(let i=0;i<sq.length;i++){const a=sq[i];if(a.gone)continue;for(let j=i+1;j<sq.length;j++){const b=sq[j];if(b.gone||a.side!==b.side)continue;const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,m=reach(a,b)-2;if(d<m){const p=(m-d)/2;a.x-=dx/d*p*.5;a.y-=dy/d*p*.5;b.x+=dx/d*p*.5;b.y+=dy/d*p*.5;}}if(!a.rout)a.x=clamp(a.x,SHIPX-6,BW-12);a.y=clamp(a.y,20,BH-20);}
- for(const s of sq){if(s.gone||s.px==null)continue;let blocked=false;if(wallBlocks(s.px,s.py,s.x,s.y)){s.x=s.px;s.y=s.py;blocked=true;}
-  if(B.ter&&B.ter.river){const t=terAt(s.x,s.y);if(t.water){const t0=terAt(s.px,s.py);if(!t0.water){s.x=s.px;s.y=s.py;blocked=true;}else{s.x+=(s.x<rivX(s.y)?-1:1)*3;}}}
-  s.stuckT=blocked?(s.stuckT||0)+dt:0;if(s.stuckT>1.2){unstick(s);s.stuckT=0;}}
+ for(const s of sq){if(s.gone||s.px==null)continue;if(B.wall)keepWall(s);if(B.ter&&B.ter.river)keepDry(s);}
  // combat
  for(const s of sq){if(s.gone)continue;const U=UT[s.type];const eq=B.eq[s.side]||0;const fo=F?formOf(s):null,mf=(.5+.5*clamp(s.morale/s.base,0,1))*(F?stamF(s)*fo.atk*.5:1);
   if(s.cont.length&&!s.rout&&!s.dis){const mine=s.side===B.ps;const atk=U.atk*(1+eq)*mf*(s.charge>0?(mine&&has(B.lead,'bold')?1.95:1.7):1)*(s.wall?.75:1)*(mine?B.atkM*(1+.06*(s.vet||0)):1);const per=atk*s.men*.028/s.cont.length;
@@ -4160,16 +4190,16 @@ function battleStep(dt){if(B.over)return;B.t+=dt;const F=isField();
  for(const f of B.fx)f.t-=dt;B.fx=B.fx.filter(f=>f.t>0);}
 function defOf(e,front=true){const U=UT[e.type];const eq=B.eq[e.side]||0;let d=U.def*(1+eq)*(isField()?formOf(e).def*(.8+.2*(e.stam??100)/100):1)*(e.wall&&front?1.6:1)*(e.brace>0&&front?1.5:1)*(e.side===B.ps&&has(B.lead,'cautious')?1.1:1)*(1+.06*(e.vet||0));if(e.side==='D'&&B.wall&&Math.hypot(e.x-VC.x,(e.y-VC.y)*1.2)<215)d*=1+(B.wallDef!=null?B.wallDef:.45*B.wall);if(e.rout)d*=.5;return d;}
 function moveTo(s,tx,ty,step){const dx=tx-s.x,dy=ty-s.y,d=Math.hypot(dx,dy);if(d<.01)return;const m=Math.min(step,d);s.x+=dx/d*m;s.y+=dy/d*m;s.face=Math.atan2(dy,dx);}
-function nearestEnemy(s,maxD,filter){let best=null,bd=maxD||1e9;for(const e of B.sq){if(e.gone||e.rout||e.side===s.side||e.hid)continue;if(filter&&!filter(e))continue;const d=Math.hypot(e.x-s.x,e.y-s.y);if(e.side===B.ps&&s.side!==B.ps&&(e.order==='fallback'||e.order==='ships')&&d>sqR(e)+sqR(s)+20)continue;if(d<bd){bd=d;best=e;}}return best;}
+function nearestEnemy(s,maxD,filter){let best=null,bd=maxD||1e9;for(const e of B.sq){if(e.gone||e.rout||e.side===s.side||e.hid)continue;if(filter&&!filter(e))continue;const d=B.wall&&!UT[s.type].rng?wallLen(s,e):Math.hypot(e.x-s.x,e.y-s.y);if(e.side===B.ps&&s.side!==B.ps&&(e.order==='fallback'||e.order==='ships')&&d>sqR(e)+sqR(s)+20)continue;if(d<bd){bd=d;best=e;}}return best;}
 function aiSquad(s){const U=UT[s.type];s.bld=s.bld??null;aiAbility(s);
  if(s.side==='A'){
   if(B.withdrawA||(B.auto&&B.mode==='raid'&&aWithdrawCheck())){s.tgt=null;s.bld=null;s.tx=SHIPX+10;s.ty=clamp(s.y,60,BH-60);s.order='ships';s.wall=false;return;}
-  if(U.rng){const e=nearestEnemy(s,U.rng*1.4);if(e){const d=Math.hypot(e.x-s.x,e.y-s.y);if(d<90){s.tx=s.x-(e.x-s.x);s.ty=s.y-(e.y-s.y)*.5;}else if(d>U.rng*.9){s.tx=e.x;s.ty=e.y;}else{s.tx=s.x;s.ty=s.y;}s.tgt=null;return;}}
+  if(U.rng){const e=nearestEnemy(s,U.rng*1.4);if(e){const d=Math.hypot(e.x-s.x,e.y-s.y);if(d<90)giveGround(s,s.x-(e.x-s.x),s.y-(e.y-s.y)*.5);else if(d>U.rng*.9){s.tx=e.x;s.ty=e.y;}else{s.tx=s.x;s.ty=s.y;}s.tgt=null;return;}}
   const e=nearestEnemy(s,240);if(e){s.tgt=e.id;s.bld=null;if(s.chargeCd<=0&&Math.hypot(e.x-s.x,e.y-s.y)<120&&s.type!=='levy'&&s.type!=='bondi'){s.charge=3.5;s.chargeCd=25;}return;}
   let bb=-1,bd=1e9;B.blds.forEach((b,i)=>{if(b.left<=0)return;const d=Math.hypot(b.x-s.x,b.y-s.y);if(d<bd){bd=d;bb=i;}});if(bb>=0){s.bld=bb;s.tgt=null;return;}
   const e2=nearestEnemy(s);if(e2)s.tgt=e2.id;return;}
  // defenders
- if(U.rng){const e=nearestEnemy(s,U.rng*1.3);if(e){const d=Math.hypot(e.x-s.x,e.y-s.y);if(d<80){s.tx=s.x+(s.x-e.x);s.ty=s.y+(s.y-e.y)*.4;}else{s.tx=s.x;s.ty=s.y;}s.tgt=null;return;}}
+ if(U.rng){const e=nearestEnemy(s,U.rng*1.3);if(e){const d=Math.hypot(e.x-s.x,e.y-s.y);if(d<80)giveGround(s,s.x+(s.x-e.x),s.y+(s.y-e.y)*.4);else{s.tx=s.x;s.ty=s.y;}s.tgt=null;return;}}
  const threat=nearestEnemy(s,1e9,e=>Math.hypot(e.x-VC.x,e.y-VC.y)<360||Math.hypot(e.x-s.x,e.y-s.y)<210||B.blds.some(b=>b.left<1&&Math.hypot(b.x-e.x,b.y-e.y)<80));
  if(threat){s.tgt=threat.id;s.wall=(s.type==='guard'||HORSE.includes(s.type)||s.type==='hird')&&Math.hypot(threat.x-s.x,threat.y-s.y)>40&&B.ps!=='D';
   if(s.side===B.ps&&B.auto&&s.chargeCd<=0&&Math.hypot(threat.x-s.x,threat.y-s.y)<110&&s.type!=='bondi'){s.charge=3.5;s.chargeCd=25;}return;}
@@ -4548,7 +4578,7 @@ const fDir=side=>side==='A'?1:-1;
 /* ---- the ground ---- */
 function makeField(id){const T={hills:[],woods:[],marsh:[],river:null,crops:[]},hp=[];const far=(q,L,g)=>L.every(o=>Math.hypot(o.x-q.x,o.y-q.y)>o.r+q.r+g);
  if(rnd()<.3){const n=2+(rnd()<.5?1:0);T.river={x:BW*(.5+(rnd()-.5)*.06),fords:Array.from({length:n},(_,i)=>BH*(i+.5)/n+(rnd()-.5)*90),amp:14+rnd()*16,ph:rnd()*6};}
- const clear=q=>!T.river||Math.abs(q.x-T.river.x)>q.r+45;
+ const clear=q=>!T.river||Math.abs(q.x-T.river.x)>q.r+T.river.amp+25;
  const put=(L,n,x0,x1,y0,y1,r0,r1,g)=>{for(let i=0;i<n;i++)for(let k=0;k<30;k++){const q={x:BW*(x0+rnd()*(x1-x0)),y:BH*(y0+rnd()*(y1-y0)),r:r0+rnd()*(r1-r0)};if(clear(q)&&far(q,hp,g)&&far(q,T.woods,g)&&far(q,T.marsh,g)){L.push(q);break;}}};
  // high ground of several shapes: no two of the same kind on one field
  const kinds=['ridge','spur','horseshoe','saddle','table','knoll'].sort(()=>rnd()-.5);const hill=(x0,x1,y0,y1,K)=>{for(let i=0;i<60;i++){const k=K&&i<40?K:kinds[i%kinds.length],h=makeHill(k,BW*(x0+rnd()*(x1-x0)),BH*(y0+rnd()*(y1-y0)));if(T.hills.some(o=>o.k===k)||h.c.some(q=>q.x<BW*.24||q.x>BW*.82)||!h.c.every(q=>clear(q)&&far(q,hp,46)))continue;T.hills.push(h);hp.push(...h.c);return;}};
