@@ -305,19 +305,24 @@
 </style>
 <style>
   /* ---------- artwork (pictures come from ART, see the script that sets --art-*) ---------- */
-  #ovTitle{position:fixed; inset:0; z-index:120; display:flex; flex-direction:column; justify-content:space-between; align-items:center;
+  #ovTitle{position:fixed; inset:0; z-index:120; display:flex; flex-direction:column; align-items:center;
     background:#120c06 var(--art-splash) center 30%/cover no-repeat; text-align:center;
-    padding:calc(7vh + env(safe-area-inset-top,0px)) 20px calc(7vh + env(safe-area-inset-bottom,0px))}
-  #ovTitle::before{content:''; position:absolute; inset:0; background:linear-gradient(rgba(14,8,3,.62),rgba(14,8,3,.05) 38%,rgba(14,8,3,.1) 60%,rgba(14,8,3,.8))}
+    padding:calc(max(6.5vh, 56px) + env(safe-area-inset-top,0px)) 20px 0}
+  #ovTitle::before{content:''; position:absolute; inset:0; background:linear-gradient(rgba(14,8,3,.62),rgba(14,8,3,.18) 45%,rgba(14,8,3,0) 62%,rgba(14,8,3,0) 88%,rgba(14,8,3,.55))}
   #ovTitle>*{position:relative}
-  .ttl h2{margin:0; font-size:clamp(34px,8.6vmin,84px); letter-spacing:.16em; margin-right:-.16em; text-transform:uppercase; font-weight:600; line-height:1.1;
+  /* letter-spacing trails each letter, so the same indent keeps every line truly centred */
+  .ttl h2{margin:0; text-transform:uppercase; font-weight:600; line-height:.98; letter-spacing:.14em; font-size:min(18vw,11.5vh,128px);
     color:#f3d98d; text-shadow:0 2px 0 #4a3210, 0 4px 22px rgba(0,0,0,.85)}
-  .ttl p{margin:10px 0 0; font-size:clamp(13px,2.4vmin,20px); letter-spacing:.24em; text-transform:uppercase; color:#f0e4c8; text-shadow:0 1px 8px #000}
+  .ttl h2 span{display:block; text-indent:.14em}
+  .ttl h2 .at{font-size:.36em; line-height:1.25; letter-spacing:.3em; text-indent:.3em}
+  .ttl p{margin:10px 0 0; font-size:clamp(12px,2.4vmin,20px); letter-spacing:.24em; text-indent:.24em; text-transform:uppercase; color:#f0e4c8; text-shadow:0 1px 8px #000}
   #ttlOffline{position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom,0px) + 9px); text-align:center; font-size:12px; letter-spacing:.06em; color:#e9d9b0; text-shadow:0 1px 5px #000}
-  .ttlActs{display:flex; flex-direction:column; gap:10px; width:min(320px,82vw)}
-  .ttlActs .btn{padding:15px 18px; font-size:15px; letter-spacing:.12em; text-transform:uppercase; text-decoration:none; text-align:center; box-shadow:0 4px 18px rgba(0,0,0,.5)}
-  #ttlHome{padding:10px; font-size:12px; opacity:.92}
-  @media (orientation:landscape) and (max-height:540px){ .ttlActs{flex-flow:row wrap; justify-content:center; width:auto} .ttlActs .btn{padding:11px 18px; font-size:12px} }
+  .ttlActs{display:flex; flex-direction:column; gap:10px; width:min(300px,78vw); margin-top:clamp(12px,3.4vh,40px)}
+  .ttlActs .btn{padding:13px 18px; font-size:14px; letter-spacing:.12em; text-transform:uppercase; text-align:center; box-shadow:0 4px 18px rgba(0,0,0,.5)}
+  #ovTitle #ttlHome{position:absolute; left:calc(env(safe-area-inset-left,0px) + 12px); top:calc(env(safe-area-inset-top,0px) + 10px); padding:9px 14px; font-size:13px; text-decoration:none}
+  @media (orientation:portrait) and (max-height:720px){ .ttl h2{font-size:min(16vw,10vh)} .ttlActs{gap:7px; margin-top:12px} .ttlActs .btn{padding:9px 16px; font-size:13px} }
+  @media (orientation:landscape){ #ovTitle{padding-top:calc(5vh + env(safe-area-inset-top,0px))} .ttlActs{flex-flow:row wrap; justify-content:center; width:auto} }
+  @media (orientation:landscape) and (max-height:540px){ .ttlActs .btn{padding:11px 16px; font-size:12px} .ttl p{margin-top:5px} }
   #ovSetup{background:linear-gradient(rgba(14,8,3,.5),rgba(14,8,3,.5)), var(--art-splash) center/cover no-repeat}
   .sheet{background:linear-gradient(rgba(233,214,170,.55),rgba(206,178,122,.6)), var(--art-paper) center/cover; }
   #mapwrap{background:radial-gradient(ellipse at 50% 45%,rgba(0,0,0,0),rgba(0,0,0,.6)), var(--art-desk) center/cover}
@@ -431,11 +436,11 @@
 </div>
 <!-- ---------- title page ---------- -->
 <div id="ovTitle">
-  <div class="ttl"><h2>World at War</h2><p>The Grand Campaign of 1805</p></div>
+  <a class="btn" id="ttlHome" href="index.html">&#8962; Home</a>
+  <div class="ttl"><h2 aria-label="World at War"><span>World</span> <span class="at">at</span> <span>War</span></h2><p>The Grand Campaign of 1805</p></div>
   <div class="ttlActs">
     <button class="btn gold" id="ttlResume" hidden>Continue the Campaign</button>
     <button class="btn gold" id="ttlNew">New Campaign</button>
-    <a class="btn" id="ttlHome" href="index.html">&#8962; Home</a>
     <button class="btn" id="ttlSave" hidden></button>
   </div>
   <div id="ttlOffline" role="status"></div>
@@ -3333,7 +3338,7 @@ function isStandalone(){
 // Tap the title for a readout of exactly what this phone reports about its
 // screen — so a layout problem on a real device can be fixed from a
 // screenshot rather than guessed at.
-const BUILD = '2026-12-27 · z4';
+const BUILD = '2027-01-01 · a';
 // Under an opaque status bar the page starts below it and the top inset is 0;
 // under a translucent one the page runs underneath it (inset ~59 on an island
 // iPhone). So the reported inset tells us which mode iOS actually applied.
